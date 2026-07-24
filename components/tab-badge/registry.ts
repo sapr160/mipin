@@ -6,9 +6,9 @@ import {
 } from "@/components/tab-badge/types";
 
 /**
- * What this cluster registers: only the two badged Tabs (spec #29) — Pines and
- * Perfil have nothing to notify about, so they register nothing and the provider
- * treats them as zero.
+ * What this cluster registers: only the two badged Tabs (spec #22's contract,
+ * spec #29's decision) — Pines and Perfil have no unread events, so they register
+ * nothing and the provider treats them as zero.
  *
  * Their count-fetchers are still stubs returning zero, so production shows no
  * badges; cluster 4 replaces the Intercambios fetcher (proposal received /

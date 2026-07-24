@@ -11,6 +11,8 @@
  * profile row.
  */
 
+import { APP_HOME_PATH, PERFIL_PATH } from "@/lib/auth/routes";
+
 /** One of the four bottom-bar destinations (domain "Tab"). */
 export type TabKey = "pines" | "intercambios" | "matches" | "perfil";
 
@@ -24,22 +26,25 @@ export const TAB_KEYS: readonly TabKey[] = [
 
 /**
  * Each Tab's route. Slugs stay Spanish — one canonical URL per page (ADR 0002) —
- * while the labels translate. The single source of truth for both directions: the
- * tab bar renders links from it, and the provider resolves the open Tab from the
- * current path to mark it seen.
+ * while the labels translate. One map serves both directions: the tab bar renders
+ * links from it, and the provider resolves the open Tab from the current path to
+ * mark it seen, so a link and its mark-seen can't point at different routes. The
+ * two Tabs the auth flow also routes to keep their canonical constants from
+ * `lib/auth/routes.ts` rather than repeating the literal here.
  */
-export const TAB_HREF: Record<TabKey, string> = {
-  pines: "/pines",
+export const TAB_HREF: Readonly<Record<TabKey, string>> = {
+  pines: APP_HOME_PATH,
   intercambios: "/intercambios",
   matches: "/matches",
-  perfil: "/perfil",
+  perfil: PERFIL_PATH,
 };
 
 /**
- * The Tabs that can carry a badge — the only two with anything to notify about
- * (spec #29 / #11): Intercambios (proposal received / accepted) and Matches (new
- * match / consent reveal). These are exactly the Tabs with a `*_seen_at` column,
- * so they are the only ones mark-seen accepts; Pines and Perfil register nothing.
+ * The Tabs that can carry a badge — the only two with unread events to report
+ * (spec #29's Tab-badge decision, on #22's contract): Intercambios (proposal
+ * received / accepted) and Matches (new match / consent reveal). These are
+ * exactly the Tabs with a `*_seen_at` column, so they are the only ones mark-seen
+ * accepts; Pines and Perfil register nothing.
  */
 export const BADGED_TAB_KEYS = ["intercambios", "matches"] as const;
 
