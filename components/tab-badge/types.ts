@@ -5,9 +5,10 @@
  * them). The Shell-owned provider fetches on load and on `visibilitychange`,
  * and the tab bar renders a badge for any non-zero count.
  *
- * This cluster ships only stub fetchers (see `registry.ts`); the real ones
- * arrive with clusters 4 (Intercambios) and 6 (Matches), and per-tab
- * `last_seen_at` persistence lands in cluster 3.
+ * Count-fetchers are still stubs (see `registry.ts`); the real ones arrive with
+ * clusters 4 (Intercambios) and 6 (Matches). Mark-seen is real as of issue #38:
+ * it persists the badged Tab's `*_seen_at` timestamp on the athlete's private
+ * profile row.
  */
 
 /** One of the four bottom-bar destinations (domain "Tab"). */
@@ -21,10 +22,37 @@ export const TAB_KEYS: readonly TabKey[] = [
   "perfil",
 ];
 
+/**
+ * Each Tab's route. Slugs stay Spanish — one canonical URL per page (ADR 0002) —
+ * while the labels translate. The single source of truth for both directions: the
+ * tab bar renders links from it, and the provider resolves the open Tab from the
+ * current path to mark it seen.
+ */
+export const TAB_HREF: Record<TabKey, string> = {
+  pines: "/pines",
+  intercambios: "/intercambios",
+  matches: "/matches",
+  perfil: "/perfil",
+};
+
+/**
+ * The Tabs that can carry a badge — the only two with anything to notify about
+ * (spec #29 / #11): Intercambios (proposal received / accepted) and Matches (new
+ * match / consent reveal). These are exactly the Tabs with a `*_seen_at` column,
+ * so they are the only ones mark-seen accepts; Pines and Perfil register nothing.
+ */
+export const BADGED_TAB_KEYS = ["intercambios", "matches"] as const;
+
+export type BadgedTabKey = (typeof BADGED_TAB_KEYS)[number];
+
+export function isBadgedTab(tab: string): tab is BadgedTabKey {
+  return (BADGED_TAB_KEYS as readonly string[]).includes(tab);
+}
+
 /** How many unread items a Tab has right now. */
 export type CountFetcher = () => Promise<number>;
 
-/** Mark a Tab's items seen. Cluster 3+ wires this to `last_seen_at`. */
+/** Mark a Tab's items seen — for a badged Tab, stamps its `*_seen_at` column. */
 export type MarkSeen = () => Promise<void>;
 
 export interface TabBadgeRegistration {
