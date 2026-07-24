@@ -99,10 +99,11 @@ export async function uploadProfilePhoto(formData: FormData): Promise<void> {
  * purge + `auth.admin.deleteUser`, the cascade behind it), which is why that
  * module is `server-only`.
  *
- * A failure leaves the account whole, so it re-renders Perfil with a generic
- * notice rather than a 500 — the athlete can simply try again. On success the
- * cookies are cleared (the session's user no longer exists, so this only tidies
- * up the browser) and the now-account-less visitor lands on the Landing.
+ * A failure re-renders Perfil with a generic notice rather than a 500, still on
+ * the confirmation step so the athlete can simply press it again — deletion is
+ * retryable by construction (see `purgeAccount`). On success the cookies are
+ * cleared (the session's user no longer exists, so this only tidies up the
+ * browser) and the now-account-less visitor lands on the Landing.
  */
 export async function deleteAccount(): Promise<void> {
   const supabase = await createClient();
@@ -114,7 +115,7 @@ export async function deleteAccount(): Promise<void> {
   try {
     await purgeAccount(user.id);
   } catch {
-    redirect(`${PERFIL_PATH}?deleteError=1`);
+    redirect(`${PERFIL_PATH}?confirmDelete=1&deleteError=1`);
   }
 
   // Past this point the account is gone, so nothing may fail the request: the

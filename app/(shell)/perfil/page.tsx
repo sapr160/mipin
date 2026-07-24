@@ -36,7 +36,7 @@ export default async function PerfilPage({
     error?: string;
     photoSaved?: string;
     photoError?: string;
-    delete?: string;
+    confirmDelete?: string;
     deleteError?: string;
   }>;
 }) {
@@ -64,7 +64,9 @@ export default async function PerfilPage({
   // The single confirmation step for account deletion: a plain link flips the
   // section from the button to the warning + confirm, so the whole ceremony is
   // one server render and works with no client JS, like the rest of this tab.
-  const confirmingDelete = Boolean(params.delete);
+  // Nothing is deleted by arriving here — only the GET that arms the confirm
+  // button, hence `confirmDelete` rather than `delete`.
+  const confirmingDelete = Boolean(params.confirmDelete);
   const deleteFailed = Boolean(params.deleteError);
 
   // "Replacing hides it until re-approval" only bites when there is currently a
@@ -224,10 +226,7 @@ export default async function PerfilPage({
 
         {/* Account deletion (issue #37) — the privacy policy's promise, self-serve.
             One confirmation stating the consequence; no type-to-confirm ceremony. */}
-        <section
-          data-testid="delete-account"
-          className="flex flex-col items-center gap-3 border-t border-zinc-200 pt-8 dark:border-zinc-800"
-        >
+        <section className="flex flex-col items-center gap-3 border-t border-zinc-200 pt-8 dark:border-zinc-800">
           {deleteFailed && (
             <p
               data-testid="delete-account-error"
@@ -268,9 +267,9 @@ export default async function PerfilPage({
             </>
           ) : (
             <Link
-              href={`${PERFIL_PATH}?delete=1`}
+              href={`${PERFIL_PATH}?confirmDelete=1`}
               data-testid="delete-account-start"
-              className="text-sm font-medium text-red-700 underline underline-offset-4 dark:text-red-400"
+              className="rounded-lg border border-red-300 px-6 py-2.5 text-base font-medium text-red-700 transition-colors hover:bg-red-50 dark:border-red-500/40 dark:text-red-400 dark:hover:bg-red-500/10"
             >
               {t("deleteStart")}
             </Link>

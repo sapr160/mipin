@@ -4,8 +4,13 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { PHOTO_BUCKET } from "@/lib/auth/profile-photo";
 
 /**
- * Self-serve account deletion (issue #37), the privacy policy's "immediate and
- * complete" promise made mechanical. Two steps, in this order, and nothing else:
+ * Self-serve account deletion (issue #37) — the privacy policy's "borra tu
+ * cuenta y tus datos cuando quieras" made mechanical, subject to the one
+ * exception that policy states and ADR 0004 encodes: moderation evidence
+ * (reports, bans) references users with SET NULL and deliberately survives.
+ * Nothing here needs to implement that carve-out; it must simply not defeat it,
+ * which is why this deletes the account and lets the foreign keys decide what
+ * follows. Two steps, in this order, and nothing else:
  *
  *   1. purge the athlete's Storage folder — objects have no user foreign key, so
  *      nothing removes them for us (the warning left in the profile-photos
@@ -27,9 +32,14 @@ import { PHOTO_BUCKET } from "@/lib/auth/profile-photo";
 export async function purgeAccount(userId: string): Promise<void> {
   const service = createServiceClient();
 
-  // Storage FIRST, deliberately. If the purge fails the account is still whole
-  // and the athlete can retry; the reverse order would strand the photo with no
-  // account left to retry from — an orphan no later job would ever collect.
+  // Storage FIRST, deliberately, because only one of the two failure modes is
+  // recoverable. Purge fails → nothing is deleted, the athlete retries. Purge
+  // succeeds but the user delete fails → the photo is gone while the account
+  // lives on (its profile row still claims a photo, which renders as the neutral
+  // placeholder — `resolveProfilePhoto` fails safe when an object won't sign),
+  // and a retry finishes the job, because an empty folder purges as a no-op. The
+  // reverse order trades that recoverable loss for a permanent one: an object
+  // with no account left to retry from, which no later job would ever collect.
   await purgeProfileStorage(service, userId);
 
   const { error } = await service.auth.admin.deleteUser(userId);

@@ -81,7 +81,7 @@
     "photoError": "We couldn't upload that photo. Use a JPG, PNG or WebP up to 5 MB.",
     "save": "Save changes",
     "deleteStart": "Delete my account",
-    "deleteWarning": "This happens right now and can't be undone: your profile, your photo, your WhatsApp number and everything you've posted are deleted. If you sign in again, you start from scratch.",
+    "deleteWarning": "This happens right now and can't be undone: your profile, your photo, your WhatsApp number and everything you've posted are deleted. If you sign in again, you start from scratch. The only thing that can be kept is the safety reports explained in the privacy policy.",
     "deleteConfirm": "Yes, delete my account",
     "deleteCancel": "Cancel",
     "deleteError": "We couldn't delete your account. Please try again."

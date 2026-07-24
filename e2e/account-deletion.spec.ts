@@ -9,21 +9,27 @@ import {
   skipWithoutLiveAuth,
   test,
 } from "./support/auth";
+import { PNG, pngUpload } from "./support/image";
 import { PHOTO_BUCKET, profilePhotoPath } from "@/lib/auth/profile-photo";
-
-// A 1×1 transparent PNG — the smallest valid image the bucket accepts.
-const PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
-  "base64",
-);
 
 /**
  * Self-serve account deletion (issue #37 / ADR 0004) end to end against the real
- * `mipin-test` project, because the promise being tested — "immediate and
- * complete" (the privacy policy) — is a property of the database and Storage, not
- * of the page. The cascade, the Storage purge and the invalidated session all run
- * for real; gated behind RUN_DB_CONNECTIVITY=1 like the other live-DB specs.
+ * `mipin-test` project, because the promise being tested — deleting your account
+ * and your data from inside the app (the privacy policy) — is a property of the
+ * database and Storage, not of the page. The cascade, the Storage purge and the
+ * invalidated session all run for real; gated behind RUN_DB_CONNECTIVITY=1 like
+ * the other live-DB specs.
  */
+
+/**
+ * Every table that hangs off an auth account today, with the column that keys it
+ * — all CASCADE per ADR 0004, so all of them must be empty afterwards.
+ */
+const OWNED_TABLES = [
+  { table: "profiles", key: "id" },
+  { table: "profiles_private", key: "id" },
+  { table: "age_rejections", key: "user_id" },
+];
 test.describe("account deletion", () => {
   skipWithoutLiveAuth();
   test.use({ locale: "es-DO" });
@@ -71,9 +77,7 @@ test.describe("account deletion", () => {
 
       // The photo is uploaded through the app, so the object under test is the
       // one the app itself writes, at the path it chooses.
-      await page
-        .getByTestId("profile-photo-input")
-        .setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: PNG });
+      await page.getByTestId("profile-photo-input").setInputFiles(pngUpload());
       await page.getByTestId("profile-photo-submit").click();
       await expect(page.getByTestId("profile-photo-saved")).toBeVisible();
 
@@ -87,15 +91,14 @@ test.describe("account deletion", () => {
 
       const folder = async () =>
         (await svc.storage.from(PHOTO_BUCKET).list(user.id)).data ?? [];
-      const rowsIn = async (table: string) =>
-        (await svc.from(table).select("*").eq(idColumn(table), user.id)).data ??
-        [];
+      const rowsIn = async ({ table, key }: (typeof OWNED_TABLES)[number]) =>
+        (await svc.from(table).select("*").eq(key, user.id)).data ?? [];
 
       // Everything is really there before the deletion, so nothing below can
       // pass by having never existed.
       expect(await folder()).not.toEqual([]);
-      for (const table of OWNED_TABLES) {
-        expect(await rowsIn(table)).toHaveLength(1);
+      for (const owned of OWNED_TABLES) {
+        expect(await rowsIn(owned)).toHaveLength(1);
       }
 
       await page.getByTestId("delete-account-start").click();
@@ -104,10 +107,14 @@ test.describe("account deletion", () => {
 
       // The cascade took every row, and the purge took the object the cascade
       // could never reach.
-      for (const table of OWNED_TABLES) {
-        expect(await rowsIn(table)).toEqual([]);
+      for (const owned of OWNED_TABLES) {
+        expect(await rowsIn(owned)).toEqual([]);
       }
       expect(await folder()).toEqual([]);
+
+      // And the session that did it is invalid: the Shell sends it to sign-in.
+      await page.goto("/pines");
+      await expect(page).toHaveURL(/\/entrar/);
     } finally {
       await deleteUserIfPresent(user.id);
     }
@@ -193,12 +200,34 @@ test.describe("account deletion", () => {
       await deleteUserIfPresent(stayer.id);
     }
   });
+
+  test("a session-less submission of the confirmed form deletes nothing", async ({
+    page,
+  }) => {
+    const user = await createUser();
+    const svc = serviceClient();
+    try {
+      await seedProfile(user.id);
+      await mintSession(page, user);
+
+      // Arm the confirmation, then drop the session before pressing it — the
+      // submission arrives with no cookie, which is the shape any forged call
+      // has. The action reads the caller from the session and nowhere else, so a
+      // caller-less request has nobody to delete.
+      await page.goto("/perfil");
+      await page.getByTestId("delete-account-start").click();
+      await expect(page.getByTestId("delete-account-confirm")).toBeVisible();
+      await page.context().clearCookies();
+      await page.getByTestId("delete-account-confirm").click();
+
+      await expect(page).toHaveURL(/\/entrar/);
+      const { data: rows } = await svc
+        .from("profiles")
+        .select("id")
+        .eq("id", user.id);
+      expect(rows).toHaveLength(1);
+    } finally {
+      await deleteUserIfPresent(user.id);
+    }
+  });
 });
-
-/** The tables that hang off an auth account today — all CASCADE per ADR 0004. */
-const OWNED_TABLES = ["profiles", "profiles_private", "age_rejections"];
-
-/** `age_rejections` keys the account as `user_id`; the profile rows as `id`. */
-function idColumn(table: string): string {
-  return table === "age_rejections" ? "user_id" : "id";
-}

@@ -118,8 +118,11 @@ export async function deleteUser(id: string): Promise<void> {
  * throws, so a genuinely stuck fixture user isn't swallowed.
  */
 export async function deleteUserIfPresent(id: string): Promise<void> {
-  const { error } = await serviceClient().auth.admin.deleteUser(id);
-  if (error && error.status !== 404) throw error;
+  try {
+    await deleteUser(id);
+  } catch (error) {
+    if ((error as { status?: number }).status !== 404) throw error;
+  }
 }
 
 /**
