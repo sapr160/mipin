@@ -1,0 +1,62 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createServiceClient } from "@/lib/supabase/service";
+import { PHOTO_BUCKET } from "@/lib/auth/profile-photo";
+
+/**
+ * Self-serve account deletion (issue #37), the privacy policy's "immediate and
+ * complete" promise made mechanical. Two steps, in this order, and nothing else:
+ *
+ *   1. purge the athlete's Storage folder — objects have no user foreign key, so
+ *      nothing removes them for us (the warning left in the profile-photos
+ *      migration);
+ *   2. delete the auth user with the service role — every user-referencing table
+ *      cascades from `auth.users` (profiles, profiles_private, age_rejections and
+ *      every future CASCADE table), so the rows go with it.
+ *
+ * There is deliberately no per-table clean-up list here: ADR 0004 makes deletion
+ * completeness structural, so a new table is covered by choosing its FK, not by
+ * remembering to edit this file. The Storage purge is the one thing the cascade
+ * cannot reach, which is exactly why it is spelled out.
+ *
+ * The caller passes the id it read from its OWN session; this module never
+ * resolves a user itself, so "delete someone else" is not expressible from a
+ * form. Service-role only — `server-only` keeps the secret key out of any client
+ * bundle (ADR 0003).
+ */
+export async function purgeAccount(userId: string): Promise<void> {
+  const service = createServiceClient();
+
+  // Storage FIRST, deliberately. If the purge fails the account is still whole
+  // and the athlete can retry; the reverse order would strand the photo with no
+  // account left to retry from — an orphan no later job would ever collect.
+  await purgeProfileStorage(service, userId);
+
+  const { error } = await service.auth.admin.deleteUser(userId);
+  if (error) throw error;
+}
+
+/**
+ * Remove every object under the athlete's own `<uid>/` folder in the private
+ * photo bucket. Written against the folder rather than the single known
+ * `<uid>/photo` key so that whatever the app has put there — today's one photo,
+ * anything a later feature adds — goes with the account; the folder is flat by
+ * construction (`profilePhotoPath` is the only writer), so one listing sees all
+ * of it. An empty folder lists as nothing and is a no-op, which is the normal
+ * case for an athlete who never uploaded.
+ */
+async function purgeProfileStorage(
+  service: SupabaseClient,
+  userId: string,
+): Promise<void> {
+  const bucket = service.storage.from(PHOTO_BUCKET);
+
+  const { data: objects, error: listError } = await bucket.list(userId);
+  if (listError) throw listError;
+  if (!objects || objects.length === 0) return;
+
+  const { error: removeError } = await bucket.remove(
+    objects.map((object) => `${userId}/${object.name}`),
+  );
+  if (removeError) throw removeError;
+}
