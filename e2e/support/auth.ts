@@ -245,6 +245,33 @@ export async function seedProfile(userId: string): Promise<void> {
   if (privateError) throw privateError;
 }
 
+/**
+ * Grant admin privilege by inserting the user's `admins` row via the service role
+ * (issue #58 / ADR 0006) — the exact stand-in for the operator's hand-insert in
+ * the Supabase dashboard, which is the only way privilege is ever granted and is
+ * inherently undrivable from a browser. Deliberately the service role: no client
+ * JWT can write this table at all, which is the point of the design.
+ */
+export async function grantAdmin(userId: string): Promise<void> {
+  const { error } = await serviceClient()
+    .from("admins")
+    .insert({ user_id: userId });
+  if (error) throw error;
+}
+
+/**
+ * Revoke admin privilege by deleting the row — the dashboard's other half. A
+ * spec uses it to assert the gate closes again, so privilege can be seen to be
+ * the row and nothing else (no cached claim in the session).
+ */
+export async function revokeAdmin(userId: string): Promise<void> {
+  const { error } = await serviceClient()
+    .from("admins")
+    .delete()
+    .eq("user_id", userId);
+  if (error) throw error;
+}
+
 export const test = base.extend<{ authedPage: Page; onboardedPage: Page }>({
   authedPage: async ({ page }, use) => {
     const user = await createUser();

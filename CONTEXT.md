@@ -35,6 +35,32 @@ _Avoid_: age gate (that's the DOB question itself), block, ban
 A user's phone number, stored once and visible to no one else until both sides of a match or trade consent to reveal it.
 _Avoid_: phone, contact info
 
+### Moderation
+
+**Admin**:
+A user holding moderation privilege — a row in the `admins` table, granted by hand in the Supabase dashboard. One person holds it in the MVP: the operator who runs mipin, signed in with their normal account.
+_Avoid_: moderator, staff, superuser, is_admin flag
+
+**Panel**:
+The Admin-only screens at `/admin`, outside the Shell and Spanish-only, where moderation happens. Tabs here are the Panel's own (Fotos · Reportes), not the Shell's Tabs.
+_Avoid_: dashboard (that's Supabase's), admin area, back office
+
+**Report**:
+A user's flag on another user or a listing, choosing one of four canned reasons. Write-only for the reporter — no feedback loop; the admin dismisses it or acts on it.
+_Avoid_: flag, complaint
+
+**Block**:
+A user-to-user act making both people invisible to each other everywhere. A personal preference, not a moderation action; the blocked person is never told.
+_Avoid_: mute, hide
+
+**Ban**:
+The admin's hard removal of a user from the app. Kept as evidence even if the account is later deleted; reversible only by the admin.
+_Avoid_: suspend (that's the wall's word, not the action), shadow-ban
+
+**Suspension wall**:
+The full-screen state a banned user sees on every page while banned, carrying the appeal contact email. Lifts only on unban.
+_Avoid_: block screen, lockout
+
 ### Distribution
 
 **Share prompt**:
