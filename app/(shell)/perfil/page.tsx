@@ -2,7 +2,8 @@ import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signOut } from "@/app/actions/auth";
-import { deleteAccount, updateProfile, uploadProfilePhoto } from "./actions";
+import { updateProfile, uploadProfilePhoto } from "./actions";
+import { DeleteAccountConfirm } from "@/components/auth/DeleteAccountConfirm";
 import { ProfileCard } from "@/components/profile/ProfileCard";
 import {
   fieldClass,
@@ -238,24 +239,9 @@ export default async function PerfilPage({
           )}
 
           {confirmingDelete ? (
-            <>
-              <p
-                data-testid="delete-account-warning"
-                role="alert"
-                className="w-full rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-200"
-              >
-                {t("deleteWarning")}
-              </p>
-              <div className="flex items-center gap-4">
-                <form action={deleteAccount}>
-                  <button
-                    type="submit"
-                    data-testid="delete-account-confirm"
-                    className="rounded-lg bg-red-600 px-6 py-2.5 text-base font-medium text-white transition-colors hover:bg-red-700"
-                  >
-                    {t("deleteConfirm")}
-                  </button>
-                </form>
+            <DeleteAccountConfirm
+              origin="perfil"
+              cancel={
                 <Link
                   href={PERFIL_PATH}
                   data-testid="delete-account-cancel"
@@ -263,8 +249,8 @@ export default async function PerfilPage({
                 >
                   {t("deleteCancel")}
                 </Link>
-              </div>
-            </>
+              }
+            />
           ) : (
             <Link
               href={`${PERFIL_PATH}?confirmDelete=1`}
