@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AdminTabs } from "@/components/admin/AdminTabs";
 import { type AdminPendingCounts } from "@/lib/admin/panel";
 import { countPendingPhotos } from "@/lib/admin/photo-queue";
+import { countOpenReports } from "@/lib/admin/report-queue";
 import { requireAdmin } from "@/lib/auth/admin";
 import { APP_HOME_PATH } from "@/lib/auth/routes";
 
@@ -36,13 +37,21 @@ export default async function AdminLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   await requireAdmin();
 
-  // Counted after the gate, deliberately: the queue is read with the service role
-  // (ADR 0006), so nothing here may run for a request that isn't an Admin's.
+  // Counted after the gate, deliberately: both queues are read with the service
+  // role (ADR 0006), so nothing here may run for a request that isn't an Admin's.
   // Assembled here rather than in `lib/admin/panel.ts` because that module is
-  // imported by a Client Component, and this count is a service-role read.
+  // imported by a Client Component, and these counts are service-role reads.
+  //
+  // In turn rather than concurrently, though they are independent. A tab's count
+  // and the queue below it are two separate reads — this layout's and the page's,
+  // which React renders in parallel — so they see the database at two different
+  // instants, and how far apart those instants fall is how far the number can be
+  // from the list under it. Racing these two counts against each other pushed the
+  // photo count measurably later than the page's list read; the header does not
+  // render soon enough to be worth that.
   const counts: AdminPendingCounts = {
     fotos: await countPendingPhotos(),
-    reportes: 0, // No reports table yet; see AdminPendingCounts.
+    reportes: await countOpenReports(),
   };
 
   return (

@@ -2,17 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { ADMIN_PATH } from "@/lib/admin/panel";
+import { ADMIN_PATH, ADMIN_REPORTS_PATH } from "@/lib/admin/panel";
 import {
   approvePendingPhoto,
   rejectPendingPhoto,
   type ModerationOutcome,
   type ReviewedPhoto,
 } from "@/lib/admin/photo-queue";
+import { dismissOpenReport } from "@/lib/admin/report-queue";
 import { requireAdmin } from "@/lib/auth/admin";
 
 /**
- * The Fotos tab's two moderation acts (issue #59, spec #57), and the end of the
+ * The Panel's moderation acts (issues #59 and #60, spec #57), and the end of the
  * Supabase-dashboard stopgap: from here on nobody hand-edits a photo state.
  *
  * Each one calls `requireAdmin` FIRST. A Server Action runs no layout, so the
@@ -22,11 +23,11 @@ import { requireAdmin } from "@/lib/auth/admin";
  * having touched nothing, whether it came from a stale page or from a hand-made
  * POST.
  *
- * What the form supplies is only WHICH photo: the owner's id and the photo's
- * stamp. Neither is a capability — the id names a row that must still be pending
- * with that exact stamp, so a forged pair can only miss (`stale`), never approve
- * something that isn't waiting. The Admin is taken from the session and nowhere
- * else.
+ * What the forms supply is only WHICH item: for a photo, the owner's id and the
+ * photo's stamp; for a Report, its id. None of it is a capability — each names a
+ * row that must still be in the state the queue rendered it in, so a forged value
+ * can only miss (`stale`), never resolve something that wasn't waiting. The Admin
+ * is taken from the session and nowhere else.
  */
 
 /** Both acts have the same shape; only the verb differs. */
@@ -68,4 +69,34 @@ export async function approvePhoto(formData: FormData): Promise<void> {
 /** Reject the reviewed photo: its file is deleted and the owner may try again. */
 export async function rejectPhoto(formData: FormData): Promise<void> {
   await moderatePhoto(formData, rejectPendingPhoto);
+}
+
+/**
+ * The Reportes tab's one act (issue #60): dismiss a Report — it leaves the queue
+ * and stays on the record. Nothing is told to either party; the reporter has no
+ * feedback loop and the target was never signalled in the first place.
+ *
+ * Same shape as the photo acts above and for the same reasons: privilege first,
+ * a malformed submission applies nothing, and the redirect re-renders both the
+ * queue and the tab's count rather than letting the router serve back the page
+ * the Admin just acted on.
+ */
+export async function dismissReport(formData: FormData): Promise<void> {
+  await requireAdmin();
+
+  const reportId = formData.get("reportId");
+  if (typeof reportId !== "string" || !reportId) {
+    // Not a submission the rendered queue can produce. Nothing is applied, which
+    // is precisely what the "that report moved on" notice says.
+    redirect(`${ADMIN_REPORTS_PATH}?notice=stale`);
+  }
+
+  const outcome = await dismissOpenReport(reportId);
+
+  revalidatePath(ADMIN_REPORTS_PATH, "layout");
+  redirect(
+    outcome === "applied"
+      ? ADMIN_REPORTS_PATH
+      : `${ADMIN_REPORTS_PATH}?notice=${outcome}`,
+  );
 }
