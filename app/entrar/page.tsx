@@ -10,7 +10,8 @@ import { APP_HOME_PATH, ONBOARDING_PATH } from "@/lib/auth/routes";
 /**
  * The sign-in page (issue #31 / user story 1), the dedicated destination of the
  * Landing CTA. Carries the non-affiliation line, bilingual copy (via the cookie
- * locale, ADR 0002), the primary Google button and the magic-link fallback.
+ * locale, ADR 0002) and the Google button — the only way in since issue #54
+ * dropped the magic-link fallback (ADR 0005).
  *
  * A signed-in visitor is bounced off this page (user story 6): an Onboarded
  * athlete into the app, a signed-in-but-not-Onboarded account to onboarding —
