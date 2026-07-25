@@ -25,8 +25,14 @@ import { PHOTO_BUCKET, profilePhotoPath } from "@/lib/auth/profile-photo";
 const AGE_REJECTIONS = { table: "age_rejections", key: "user_id" } as const;
 
 /**
- * Every table that hangs off an auth account today, with the column that keys it
- * — all CASCADE per ADR 0004, so all of them must be empty afterwards.
+ * Every table one account can populate ON ITS OWN, with the column that keys it —
+ * all CASCADE per ADR 0004, so all of them must be empty afterwards.
+ *
+ * `blocks` cascades the same way and is deliberately not here: a block needs two
+ * accounts, so both directions of its cascade are proven in e2e/blocks.spec.ts,
+ * where the second athlete exists. `reports` and `bans` are absent for the
+ * opposite reason — the carve-out means they SURVIVE, which their own specs
+ * assert.
  */
 const OWNED_TABLES = [
   { table: "profiles", key: "id" },
