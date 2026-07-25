@@ -6,13 +6,13 @@ import {
   deleteUser,
   deleteUserIfPresent,
   expect,
-  grantAdmin,
   mintSession,
   type MintedUser,
   revokeAdmin,
-  seedProfile,
+  seedAthlete,
   serviceClient,
   signedInClient,
+  signInAsAdmin,
   skipWithoutLiveAuth,
   test,
 } from "./support/auth";
@@ -87,18 +87,6 @@ async function purgeReport(id: string): Promise<void> {
   if (error) throw error;
 }
 
-/** An Onboarded athlete with a name of their own, so snapshots are visibly theirs. */
-async function seedAthlete(displayName: string): Promise<MintedUser> {
-  const user = await createUser();
-  await seedProfile(user.id);
-  const { error } = await serviceClient()
-    .from("profiles")
-    .update({ display_name: displayName })
-    .eq("id", user.id);
-  if (error) throw error;
-  return user;
-}
-
 /**
  * File a Report the way the server action will, and hand back the row it made —
  * the id, because that is how the Panel's items are addressed, and the stored
@@ -115,13 +103,6 @@ async function reportAthlete(
 
   const [row] = await reportRows(target.id);
   return { id: row.id, created_at: row.created_at };
-}
-
-/** An Admin with a session in `page` — the operator the Panel is for. */
-async function signInAsAdmin(page: Page, user: MintedUser): Promise<void> {
-  await seedProfile(user.id);
-  await grantAdmin(user.id);
-  await mintSession(page, user);
 }
 
 /** The ids of the queue's items, in rendered order. */

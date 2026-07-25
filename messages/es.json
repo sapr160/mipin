@@ -56,6 +56,11 @@
     "title": "mipin es solo para mayores de 18 años",
     "body": "No podemos crear tu cuenta. Esta decisión es permanente para esta cuenta."
   },
+  "SuspensionWall": {
+    "title": "Tu cuenta está suspendida",
+    "body": "Moderación suspendió tu cuenta en mipin. Mientras la suspensión siga activa no puedes usar la aplicación.",
+    "appeal": "¿Crees que es un error? Escríbenos y lo revisamos:"
+  },
   "Profile": {
     "title": "Tu perfil",
     "editTitle": "Editar perfil",

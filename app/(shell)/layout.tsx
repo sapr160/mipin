@@ -1,8 +1,10 @@
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
+import { SuspensionWall } from "@/components/auth/SuspensionWall";
 import { TabBar } from "@/components/TabBar";
 import { TabBadgeProvider } from "@/components/tab-badge/TabBadgeProvider";
 import { requireOnboarded } from "@/lib/auth/gate";
+import { isBanned } from "@/lib/moderation/bans";
 
 /**
  * The Shell — the permanent frame every feature ships into (spec #20 / domain
@@ -15,7 +17,21 @@ import { requireOnboarded } from "@/lib/auth/gate";
  * to onboarding (where the layout may render the Age wall). This is the exact
  * inverse of the onboarding gate, so the two can't both admit the same visitor.
  *
- * Forced dynamic so the session/profile read and the footer's `KOFI_URL` read
+ * Banned athletes get the Suspension wall instead of the Shell (issue #61). This
+ * is the whole enforcement of a ban, and it is one check at one choke point on
+ * purpose: every logged-in surface an athlete can reach is a Shell route, so
+ * covering the layout covers every tab and every deep link at once, including a
+ * stale tab's next navigation. It sits AFTER the Onboarded gate because a ban
+ * follows a Report and a Report names two Onboarded athletes — a banned account
+ * with no profile is not a state this app can produce — so asking in the other
+ * order would only cost every signed-out visitor a database round trip.
+ *
+ * Returning the wall rather than redirecting to it is what makes it inescapable:
+ * there is no wall URL to leave, no redirect loop to break, and no route the ban
+ * has to be re-checked on. The session stays alive throughout; being banned is not
+ * being signed out (the athlete can still appeal, and still delete their account).
+ *
+ * Forced dynamic so the session/profile/ban reads and the footer's `KOFI_URL` read
  * happen per request rather than being inlined at build time.
  */
 export const dynamic = "force-dynamic";
@@ -23,7 +39,8 @@ export const dynamic = "force-dynamic";
 export default async function ShellLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  await requireOnboarded();
+  const user = await requireOnboarded();
+  if (await isBanned(user.id)) return <SuspensionWall />;
 
   return (
     <TabBadgeProvider>
