@@ -1,4 +1,4 @@
-import { type Page, test as base, expect } from "@playwright/test";
+import { type Browser, type Page, test as base, expect } from "@playwright/test";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 
@@ -210,6 +210,35 @@ export async function mintSession(page: Page, user: MintedUser): Promise<void> {
   await page
     .context()
     .addCookies(await sessionCookies(user.email, user.password));
+}
+
+/**
+ * Delete an account the way an athlete does — the Perfil ceremony, driven in the
+ * user's own fresh browser context.
+ *
+ * For the specs whose subject is something ELSE that a deletion happens to
+ * (a report that must outlive it, a block that must not): they need a second and
+ * third athlete to leave, and `page` belongs to whoever the test is really about.
+ * Deliberately the real flow rather than `deleteUser` — the flow is what ADR 0004
+ * makes its promise about, and a SQL delete would prove the cascade while proving
+ * nothing about the ceremony that triggers it.
+ *
+ * Not for `account-deletion.spec.ts`, where the ceremony is the subject and its
+ * steps — reaching for the button, backing out of the confirmation — are each
+ * asserted on the way through.
+ */
+export async function deleteAccountFromPerfil(
+  browser: Browser,
+  user: MintedUser,
+): Promise<void> {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await mintSession(page, user);
+  await page.goto("/perfil");
+  await page.getByTestId("delete-account-start").click();
+  await page.getByTestId("delete-account-confirm").click();
+  await expect(page).toHaveURL(/localhost:\d+\/$/);
+  await context.close();
 }
 
 /**

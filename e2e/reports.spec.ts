@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import {
   createUser,
+  deleteAccountFromPerfil,
   deleteUser,
   deleteUserIfPresent,
   expect,
@@ -588,14 +589,7 @@ test.describe("what a report leaves behind, and what it never shows", () => {
 
       // Both of them delete their accounts from Perfil, the way an athlete does.
       for (const user of [reporter, target]) {
-        const context = await browser.newContext();
-        const userPage = await context.newPage();
-        await mintSession(userPage, user);
-        await userPage.goto("/perfil");
-        await userPage.getByTestId("delete-account-start").click();
-        await userPage.getByTestId("delete-account-confirm").click();
-        await expect(userPage).toHaveURL(/localhost:\d+\/$/);
-        await context.close();
+        await deleteAccountFromPerfil(browser, user);
       }
 
       // The row stands, with both foreign keys nulled and nothing left to
