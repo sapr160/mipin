@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AdminTabs } from "@/components/admin/AdminTabs";
 import { type AdminPendingCounts } from "@/lib/admin/panel";
 import { countPendingPhotos } from "@/lib/admin/photo-queue";
+import { countOpenReports } from "@/lib/admin/report-queue";
 import { requireAdmin } from "@/lib/auth/admin";
 import { APP_HOME_PATH } from "@/lib/auth/routes";
 
@@ -36,14 +37,17 @@ export default async function AdminLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   await requireAdmin();
 
-  // Counted after the gate, deliberately: the queue is read with the service role
-  // (ADR 0006), so nothing here may run for a request that isn't an Admin's.
+  // Counted after the gate, deliberately: both queues are read with the service
+  // role (ADR 0006), so nothing here may run for a request that isn't an Admin's.
   // Assembled here rather than in `lib/admin/panel.ts` because that module is
-  // imported by a Client Component, and this count is a service-role read.
-  const counts: AdminPendingCounts = {
-    fotos: await countPendingPhotos(),
-    reportes: 0, // No reports table yet; see AdminPendingCounts.
-  };
+  // imported by a Client Component, and these counts are service-role reads.
+  // Concurrently — they are two independent round trips to the same database, and
+  // the header renders no faster for having waited on them in turn.
+  const [fotos, reportes] = await Promise.all([
+    countPendingPhotos(),
+    countOpenReports(),
+  ]);
+  const counts: AdminPendingCounts = { fotos, reportes };
 
   return (
     <div

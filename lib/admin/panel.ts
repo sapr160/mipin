@@ -1,3 +1,5 @@
+import { REPORT_REASONS, type ReportReason } from "@/lib/moderation/reports";
+
 /**
  * The admin panel's shape (issue #58, spec #57): its routes, its two tabs, and
  * their pending counts. One map, so a tab's link and the view it opens can't
@@ -35,11 +37,40 @@ export const ADMIN_TABS: readonly AdminTab[] = [
  * which measures a different thing (what the reader hasn't looked at, not what is
  * outstanding). The layout reads them server-side per request and hands them down.
  *
- * Fotos is live since issue #59 (`countPendingPhotos`). Reportes stays zero until
- * the reports table lands with the rest of cluster 5a; there is nothing to count
- * yet, and a tab that lies about having work is worse than one that says none.
+ * Both are live: Fotos counts photos pending review (issue #59), Reportes counts
+ * Reports still open (issue #60).
  */
 export type AdminPendingCounts = Record<AdminTabKey, number>;
+
+/**
+ * How each canned reason reads in the Reportes queue. Panel copy, so it lives
+ * with the Panel's other Spanish rather than beside the slugs it labels — the
+ * athlete-facing wording is a different, bilingual thing and arrives with the
+ * report button in cluster 6.
+ *
+ * `satisfies` ties the map to `ReportReason`, so a fifth reason cannot be added
+ * to the vocabulary without giving the operator words for it.
+ */
+export const REPORT_REASON_LABELS = {
+  "fake-scam": "Perfil falso o estafa",
+  "inappropriate-content": "Contenido inapropiado",
+  harassment: "Acoso",
+  other: "Otro",
+} satisfies Record<ReportReason, string>;
+
+const labelByReason = new Map<string, string>(
+  REPORT_REASONS.map((reason) => [reason, REPORT_REASON_LABELS[reason]]),
+);
+
+/**
+ * The words for a STORED reason code — the queue reads whatever the database
+ * holds, not a value the type system has already narrowed. A code with no label
+ * (one retired after rows were written under it) renders as itself rather than as
+ * a blank, the same fallback the profile card makes for a retired delegation.
+ */
+export function reportReasonLabel(reason: string): string {
+  return labelByReason.get(reason) ?? reason;
+}
 
 /**
  * How many items one render of a queue shows. The tab's count above it stays the
