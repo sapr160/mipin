@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ADMIN_TABS, type AdminTabKey } from "@/lib/admin/panel";
+import { ADMIN_TABS, type AdminPendingCounts } from "@/lib/admin/panel";
 
 /**
  * The Panel's two tabs (Fotos · Reportes), each showing what it has waiting.
@@ -11,10 +11,10 @@ import { ADMIN_TABS, type AdminTabKey } from "@/lib/admin/panel";
  *
  * Deliberately not the Shell's `TabBar` reused or generalised: that one is
  * bottom-fixed, translated, and badged by unread-since-last-seen (a different
- * measure — see `PENDING_COUNTS`). This is a plain top nav with plain counts, in
- * Spanish only. The shape rhymes; the meaning doesn't.
+ * measure — see `AdminPendingCounts`). This is a plain top nav with plain counts,
+ * in Spanish only. The shape rhymes; the meaning doesn't.
  */
-export function AdminTabs({ counts }: { counts: Record<AdminTabKey, number> }) {
+export function AdminTabs({ counts }: { counts: AdminPendingCounts }) {
   const pathname = usePathname();
 
   return (

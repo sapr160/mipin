@@ -7,6 +7,7 @@ import {
   approvePendingPhoto,
   rejectPendingPhoto,
   type ModerationOutcome,
+  type ReviewedPhoto,
 } from "@/lib/admin/photo-queue";
 import { requireAdmin } from "@/lib/auth/admin";
 
@@ -29,7 +30,7 @@ import { requireAdmin } from "@/lib/auth/admin";
  */
 
 /** Both acts have the same shape; only the verb differs. */
-type Moderate = (userId: string, stamp: string) => Promise<ModerationOutcome>;
+type Moderate = (photo: ReviewedPhoto) => Promise<ModerationOutcome>;
 
 async function moderatePhoto(
   formData: FormData,
@@ -39,13 +40,18 @@ async function moderatePhoto(
 
   const userId = formData.get("userId");
   const stamp = formData.get("stamp");
-  if (typeof userId !== "string" || typeof stamp !== "string" || !userId || !stamp) {
+  if (
+    typeof userId !== "string" ||
+    typeof stamp !== "string" ||
+    !userId ||
+    !stamp
+  ) {
     // Not a submission the rendered queue can produce. Nothing is applied, which
     // is precisely what the "that photo moved on" notice says.
     redirect(`${ADMIN_PATH}?notice=stale`);
   }
 
-  const outcome = await act(userId, stamp);
+  const outcome = await act({ userId, stamp });
 
   // Both the queue and the tab's count are read per request, so the redirect
   // below re-renders them; this keeps the client's router cache from serving the

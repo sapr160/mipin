@@ -38,9 +38,11 @@ export default async function AdminLayout({
 
   // Counted after the gate, deliberately: the queue is read with the service role
   // (ADR 0006), so nothing here may run for a request that isn't an Admin's.
+  // Assembled here rather than in `lib/admin/panel.ts` because that module is
+  // imported by a Client Component, and this count is a service-role read.
   const counts: AdminPendingCounts = {
     fotos: await countPendingPhotos(),
-    reportes: 0,
+    reportes: 0, // No reports table yet; see AdminPendingCounts.
   };
 
   return (

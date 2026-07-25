@@ -1,5 +1,10 @@
 import { approvePhoto, rejectPhoto } from "./actions";
-import { listPendingPhotos, type PendingPhoto } from "@/lib/admin/photo-queue";
+import { QUEUE_PAGE_SIZE } from "@/lib/admin/panel";
+import {
+  listPendingPhotos,
+  type ModerationOutcome,
+  type PendingPhoto,
+} from "@/lib/admin/photo-queue";
 import { delegationName } from "@/lib/vocab";
 
 /**
@@ -20,15 +25,18 @@ import { delegationName } from "@/lib/vocab";
 export const dynamic = "force-dynamic";
 
 /**
- * What the Panel says when an act did not go through cleanly. Both are outcomes
- * of `lib/admin/photo-queue.ts`; anything else in the URL is ignored, so a
- * hand-typed `?notice=` can't put words on the operator's screen.
+ * What the Panel says when an act did not go through cleanly. Keyed by the
+ * outcomes of `lib/admin/photo-queue.ts` — `satisfies` ties them to that union, so
+ * a new outcome that needs words fails to compile rather than reaching the
+ * operator as silence. Anything else in the URL is ignored, so a hand-typed
+ * `?notice=` can't put words on their screen either.
  */
-const NOTICES: Record<string, string> = {
-  stale: "No se aplicó nada: esa foto ya no era la que tenías delante. Revísala de nuevo.",
+const NOTICES = {
+  stale:
+    "No se aplicó nada: esa foto ya no era la que tenías delante. Revísala de nuevo.",
   "file-kept":
     "La foto se rechazó y ya no la ve nadie, pero el archivo no se pudo borrar. Bórralo a mano en Supabase.",
-};
+} satisfies Partial<Record<ModerationOutcome, string>>;
 
 export default async function AdminFotosPage({
   searchParams,
@@ -37,7 +45,10 @@ export default async function AdminFotosPage({
 }) {
   const queue = await listPendingPhotos();
   const { notice } = await searchParams;
-  const message = notice ? NOTICES[notice] : undefined;
+  const message =
+    notice && notice in NOTICES
+      ? NOTICES[notice as keyof typeof NOTICES]
+      : undefined;
 
   return (
     <section className="flex flex-col gap-5">
@@ -50,6 +61,18 @@ export default async function AdminFotosPage({
           className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
         >
           {message}
+        </p>
+      )}
+
+      {/* A capped page says so: the count on the tab is the true total, and a
+          silent cut-off would read as "that's all of it". */}
+      {queue.length === QUEUE_PAGE_SIZE && (
+        <p
+          data-testid="admin-photo-queue-truncated"
+          className="text-sm text-zinc-500"
+        >
+          Se muestran las {QUEUE_PAGE_SIZE} más antiguas; el número de la pestaña
+          es el total.
         </p>
       )}
 

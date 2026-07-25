@@ -1,6 +1,7 @@
 import "server-only";
+import { QUEUE_PAGE_SIZE } from "@/lib/admin/panel";
 import { createServiceClient } from "@/lib/supabase/service";
-import { PHOTO_BUCKET } from "@/lib/auth/profile-photo";
+import { PHOTO_BUCKET, type PhotoState } from "@/lib/auth/profile-photo";
 
 /**
  * The profile-photo queue's data layer (issue #59, spec #57): what is waiting to
@@ -16,37 +17,36 @@ import { PHOTO_BUCKET } from "@/lib/auth/profile-photo";
  * That is the reason this module takes no session and resolves no user: it can
  * only be reached from server code that has already established who is asking.
  *
- * Approve/Reject take the photo's `stamp` (`profiles.photo_updated_at`) as well as
- * whose photo it is, and apply nothing if it no longer matches. The Admin acts on
- * an image they LOOKED AT; the owner can replace it between the render and the
- * click, leaving the same row, the same path and the same 'pending' state holding
- * a different picture. Requiring the stamp back means that photo — not "whatever
- * is pending for this athlete now" — is what gets approved or deleted; a mismatch
- * is reported as `stale` so the queue can simply show the new one.
+ * Approve/Reject act on a `ReviewedPhoto`, not on an athlete: the Admin decides
+ * about an image they LOOKED AT, and the owner can replace it between the render
+ * and the click, leaving the same row, the same path and the same 'pending' state
+ * holding a different picture. See `claimPendingPhoto` for how that is held to.
  */
 
 /**
- * One photo waiting for review: who uploaded it, and a short-lived signed URL to
- * see it full-size. `url` is null when the object can't be signed (an upload that
- * never finished, or one already removed) — the item still belongs in the queue,
- * because its row is still pending and only a moderation act can clear it.
+ * Which photo an act is about: whose it is, and which version of it the Admin had
+ * in front of them (`profiles.photo_updated_at`, stamped by the database on every
+ * upload — the current rule is migration 20260725132334's). The two travel
+ * together everywhere, and as one value they cannot be passed in the wrong order.
  */
-export type PendingPhoto = {
+export type ReviewedPhoto = {
   userId: string;
-  displayName: string;
-  /** The stored delegation code; the view resolves it to a name. */
-  delegation: string;
-  url: string | null;
-  /** `photo_updated_at`, the queue's order key and the moderation guard. */
   stamp: string;
 };
 
 /**
- * How many photos one render of the queue shows. The tab's count is the true
- * total, so a longer queue is visible as a number and worked off in batches —
- * mobile-first means never building a page of 400 full-size images.
+ * One photo waiting for review: which photo it is, who uploaded it, and a
+ * short-lived signed URL to see it full-size. `url` is null when the object can't
+ * be signed (an upload that never finished, or one already removed) — the item
+ * still belongs in the queue, because its row is still pending and only a
+ * moderation act can clear it.
  */
-export const QUEUE_PAGE_SIZE = 50;
+export type PendingPhoto = ReviewedPhoto & {
+  displayName: string;
+  /** The stored delegation code; the view resolves it to a name. */
+  delegation: string;
+  url: string | null;
+};
 
 /**
  * How long a queued photo's URL stays valid. Longer than the render-and-fetch
@@ -132,26 +132,45 @@ export async function listPendingPhotos(): Promise<PendingPhoto[]> {
 export type ModerationOutcome = "applied" | "stale" | "file-kept";
 
 /**
+ * Move the reviewed photo out of 'pending' — the single write both acts are built
+ * on, and the only thing standing between a decision and the wrong photo.
+ *
+ * The whole guard is in the three `eq`s: the row must still be that athlete's,
+ * still pending, and still carrying the stamp the queue rendered. A photo replaced
+ * since then has a new stamp (the database stamps every upload), so the update
+ * matches nothing and the caller learns the decision is stale instead of applying
+ * it to an image nobody reviewed. One statement, so there is no window between
+ * checking and writing.
+ *
+ * Returns the claimed row's photo path, or null when nothing was claimed.
+ */
+async function claimPendingPhoto(
+  photo: ReviewedPhoto,
+  next: PhotoState,
+): Promise<{ photo_path: string } | null> {
+  const { data, error } = await createServiceClient()
+    .from("profiles")
+    .update({ photo_state: next })
+    .eq("id", photo.userId)
+    .eq("photo_state", "pending")
+    .eq("photo_updated_at", photo.stamp)
+    .select("photo_path")
+    .maybeSingle();
+  if (error) throw error;
+
+  return data;
+}
+
+/**
  * Approve: the photo becomes visible to every athlete, and nothing else happens —
  * no notice to the owner, no other column touched (spec #57: "approve → photo goes
  * live silently"). The state flip IS the act; `resolveProfilePhoto` starts serving
  * the image to other athletes on their next render.
  */
 export async function approvePendingPhoto(
-  userId: string,
-  stamp: string,
+  photo: ReviewedPhoto,
 ): Promise<ModerationOutcome> {
-  const { data, error } = await createServiceClient()
-    .from("profiles")
-    .update({ photo_state: "approved" })
-    .eq("id", userId)
-    .eq("photo_state", "pending")
-    .eq("photo_updated_at", stamp)
-    .select("id")
-    .maybeSingle();
-  if (error) throw error;
-
-  return data ? "applied" : "stale";
+  return (await claimPendingPhoto(photo, "approved")) ? "applied" : "stale";
 }
 
 /**
@@ -162,34 +181,24 @@ export async function approvePendingPhoto(
  * The owner's generic notice and their re-upload slot key off the rejected state
  * and are already live (issue #36); nothing here tells them anything more.
  *
- * State first, file second, and the guard on the state flip is what makes that
- * safe: the row is claimed atomically, so a photo replaced a moment ago fails the
- * guard and keeps its file. The reverse order would delete first and discover the
- * mismatch afterwards, with nothing to put back. A file that survives its state
- * flip is reported (`file-kept`) rather than swallowed — it is invisible in the app
- * either way, but "unacceptable content is not sitting in storage" is the point of
- * rejecting rather than hiding, so the operator gets told.
+ * State first, file second, and claiming the row is what makes that safe: a photo
+ * replaced a moment ago fails the claim and keeps its file. The reverse order would
+ * delete first and discover the mismatch afterwards, with nothing to put back. A
+ * file that survives its state flip is reported (`file-kept`) rather than swallowed
+ * — it is invisible in the app either way, but "content I judged unacceptable does
+ * not sit in storage" (spec #57) is the point of rejecting rather than hiding, so
+ * the operator is told to finish the job by hand, which is what ADR 0001 keeps the
+ * Supabase dashboard for: inspection and emergencies, never routine moderation.
  */
 export async function rejectPendingPhoto(
-  userId: string,
-  stamp: string,
+  photo: ReviewedPhoto,
 ): Promise<ModerationOutcome> {
-  const service = createServiceClient();
+  const claimed = await claimPendingPhoto(photo, "rejected");
+  if (!claimed) return "stale";
 
-  const { data, error } = await service
-    .from("profiles")
-    .update({ photo_state: "rejected" })
-    .eq("id", userId)
-    .eq("photo_state", "pending")
-    .eq("photo_updated_at", stamp)
-    .select("photo_path")
-    .maybeSingle();
-  if (error) throw error;
-  if (!data) return "stale";
+  const { error } = await createServiceClient()
+    .storage.from(PHOTO_BUCKET)
+    .remove([claimed.photo_path]);
 
-  const { error: removeError } = await service.storage
-    .from(PHOTO_BUCKET)
-    .remove([data.photo_path]);
-
-  return removeError ? "file-kept" : "applied";
+  return error ? "file-kept" : "applied";
 }

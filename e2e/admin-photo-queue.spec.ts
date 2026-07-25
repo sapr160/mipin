@@ -14,6 +14,7 @@ import {
   test,
 } from "./support/auth";
 import { PNG, pngUpload } from "./support/image";
+import { QUEUE_PAGE_SIZE } from "@/lib/admin/panel";
 import {
   PHOTO_BUCKET,
   photoDisposition,
@@ -82,6 +83,21 @@ async function signInAsAdmin(page: Page, user: MintedUser): Promise<void> {
 }
 
 /**
+ * An athlete uploading a photo the way athletes do: their own browser, the Perfil
+ * tab's real form. Returns once their own card shows it awaiting approval, which
+ * is the moment it joins the queue.
+ */
+async function uploadThroughPerfil(
+  page: Page,
+  file = pngUpload(),
+): Promise<void> {
+  await page.goto("/perfil");
+  await page.getByTestId("profile-photo-input").setInputFiles(file);
+  await page.getByTestId("profile-photo-submit").click();
+  await expect(page.getByTestId("profile-photo-pending")).toBeVisible();
+}
+
+/**
  * A photo waiting in the queue, seeded without a browser: the service role writes
  * the object (the app's own upload path) and the owner's client calls the RPC that
  * is the only in-app "→ pending" transition. For the specs whose subject is the
@@ -132,12 +148,7 @@ test.describe("the profile-photo queue", () => {
       const ownerContext = await browser.newContext();
       const ownerPage = await ownerContext.newPage();
       await mintSession(ownerPage, owner);
-      await ownerPage.goto("/perfil");
-      await ownerPage
-        .getByTestId("profile-photo-input")
-        .setInputFiles(pngUpload());
-      await ownerPage.getByTestId("profile-photo-submit").click();
-      await expect(ownerPage.getByTestId("profile-photo-pending")).toBeVisible();
+      await uploadThroughPerfil(ownerPage);
 
       // A second athlete sees the placeholder while it is unreviewed: the state
       // their client can read, put through the app's visibility rule.
@@ -179,9 +190,12 @@ test.describe("the profile-photo queue", () => {
       // The tab's count is the live number of photos waiting — the queue this
       // very page is showing. Asserted against the rendered list rather than a
       // fixed number, because other specs' rows share the queue; both come from
-      // the same server render, so they must agree.
+      // the same server render, so they must agree. The two are the same number
+      // only while the queue fits on one page, which the first assertion states
+      // rather than assumes.
       const countMatchesQueue = async () => {
         const rendered = await queuedUserIds(page);
+        expect(rendered.length).toBeLessThan(QUEUE_PAGE_SIZE);
         await expect(page.getByTestId("admin-tab-count-fotos")).toHaveText(
           String(rendered.length),
         );
@@ -240,12 +254,7 @@ test.describe("the profile-photo queue", () => {
       const ownerContext = await browser.newContext();
       const ownerPage = await ownerContext.newPage();
       await mintSession(ownerPage, owner);
-      await ownerPage.goto("/perfil");
-      await ownerPage
-        .getByTestId("profile-photo-input")
-        .setInputFiles(pngUpload());
-      await ownerPage.getByTestId("profile-photo-submit").click();
-      await expect(ownerPage.getByTestId("profile-photo-pending")).toBeVisible();
+      await uploadThroughPerfil(ownerPage);
 
       await signInAsAdmin(page, operator);
       await page.goto("/admin");
@@ -273,13 +282,9 @@ test.describe("the profile-photo queue", () => {
       ).toBeVisible();
       await expect(ownerPage.getByTestId("profile-photo")).toHaveCount(0);
 
-      // Re-uploading goes back to pending through the unchanged RPC, and the
-      // Admin sees the new photo waiting.
-      await ownerPage
-        .getByTestId("profile-photo-input")
-        .setInputFiles(pngUpload("segunda.png"));
-      await ownerPage.getByTestId("profile-photo-submit").click();
-      await expect(ownerPage.getByTestId("profile-photo-pending")).toBeVisible();
+      // Re-uploading goes back to pending through the same RPC, and the Admin
+      // sees the new photo waiting.
+      await uploadThroughPerfil(ownerPage, pngUpload("segunda.png"));
       expect((await photoRow(owner.id)).photo_state).toBe("pending");
 
       await page.goto("/admin");
@@ -407,6 +412,11 @@ test.describe("the profile-photo queue", () => {
   });
 
   test("an empty queue says so", async ({ page }) => {
+    // The poll below may wait out other specs' photos, which takes longer than
+    // the default per-test budget allows — without this the test dies at 30s
+    // with a generic timeout instead of ever reaching its own message.
+    test.setTimeout(120_000);
+
     const operator = await createUser();
     try {
       await signInAsAdmin(page, operator);

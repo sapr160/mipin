@@ -66,15 +66,19 @@ test.describe("the admin panel", () => {
       await grantAdmin(operator.id);
       await mintSession(page, operator);
 
-      // The panel: Spanish-only copy in an English browser, both tabs, both
-      // pending counts at zero, and the Fotos tab as the panel's landing view.
+      // The panel: Spanish-only copy in an English browser, both tabs with their
+      // pending counts, and the Fotos tab as the panel's landing view.
       await page.goto("/admin");
       await expect(page).toHaveURL(/\/admin$/);
       await expect(page.getByTestId("admin-panel")).toBeVisible();
       await expect(
         page.getByRole("heading", { name: "Fotos", level: 1 }),
       ).toBeVisible();
-      await expect(page.getByTestId("admin-tab-count-fotos")).toHaveText("0");
+      // Fotos counts real pending photos since issue #59, and the queue is
+      // global — so this asserts that a count is rendered, not what it says;
+      // what it counts belongs to admin-photo-queue.spec.ts. Reportes has no
+      // source yet, so its zero is still a fact about the panel.
+      await expect(page.getByTestId("admin-tab-count-fotos")).toHaveText(/^\d+$/);
       await expect(page.getByTestId("admin-tab-count-reportes")).toHaveText("0");
 
       // The other tab is reachable and is its own view.
