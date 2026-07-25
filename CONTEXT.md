@@ -61,6 +61,31 @@ _Avoid_: suspend (that's the wall's word, not the action), shadow-ban
 The full-screen state a banned user sees on every page while banned, carrying the appeal contact email. Lifts only on unban.
 _Avoid_: block screen, lockout
 
+### Matching
+
+**Deck**:
+The athlete cards an athlete swipes through, one at a time — the default view of the Matches Tab. Shows only athletes who are mutually eligible: approved photo, preference-compatible both ways, not banned, not blocked in either direction, not already swiped (unless recycled).
+_Avoid_: feed, queue, stack
+
+**Swipe**:
+One athlete's verdict on one card — a Like or a Pass. A Pass returns the card to the Deck after 3 days; a Like stands until it matches. Likes are silent and capped at 50 per day; Passes are unlimited. Only the immediately previous Swipe can be undone.
+_Avoid_: vote, rating
+
+**Match**:
+The mutual state created when two athletes Like each other. Dissolved — silently, taking any reveal consent with it — by unmatch, by undoing the Like that created it, or by a Block between the pair.
+_Avoid_: connection, pairing
+
+**Consent-reveal**:
+The per-Match exchange of WhatsApp numbers: each athlete independently taps "Share my WhatsApp", and only when both have consented does either see the other's number. Consent never expires and is revoked only by dissolving the Match.
+_Avoid_: handoff (that's the whole WhatsApp mechanism), exchange, unlock
+
+**Nudge**:
+The line shown on a Match when the other athlete has already consented and you haven't ("[Name] already shared their WhatsApp").
+
+**Matching-first flip**:
+The interim surface state shipped with matching and reverted when pin exchange ships: the Landing pitches matching first, the pin Tabs show "próximamente", onboarding lands on Matches, and the Share prompt's message leads with matching.
+_Avoid_: launch mode, phase 1
+
 ### Distribution
 
 **Share prompt**:

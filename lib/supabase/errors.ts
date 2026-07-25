@@ -14,3 +14,19 @@ import type { PostgrestError } from "@supabase/supabase-js";
 export function isMissingTable(error: PostgrestError): boolean {
   return error.code === "PGRST205" || error.code === "42P01";
 }
+
+/**
+ * The same question for an RPC: whether the call failed only because the function
+ * doesn't exist on this project yet. PostgREST reports an unknown function as
+ * `PGRST202` (it isn't in the schema cache); the raw Postgres `42883` is the
+ * undefined-function code some versions surface instead.
+ *
+ * Migrations are pushed by hand, separately from the deploy (ADR 0001/0003), so a
+ * deploy can briefly run ahead of the database. Callers that treat a missing
+ * function as "nothing to do" keep working across that window — appropriate only
+ * for a write nobody is waiting on; anything a page's correctness depends on
+ * should fail loudly instead.
+ */
+export function isMissingFunction(error: PostgrestError): boolean {
+  return error.code === "PGRST202" || error.code === "42883";
+}

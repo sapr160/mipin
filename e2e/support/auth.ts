@@ -1,6 +1,11 @@
 import { type Browser, type Page, test as base, expect } from "@playwright/test";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
+import type { Gender, ShowMe } from "@/lib/auth/profile-form";
+import {
+  type PhotoState,
+  profilePhotoPath,
+} from "@/lib/auth/profile-photo";
 
 /**
  * The Playwright auth fixture (spec #29 / ADR 0003 / issue #31). It replaces
@@ -275,18 +280,68 @@ export async function seedProfile(userId: string): Promise<void> {
 }
 
 /**
+ * The traits a spec can vary on a seeded athlete, beyond the name. Everything here
+ * is arrangement the app itself has no fixture for: `seedProfile`'s constants are
+ * fine for a spec about walls or queues, but a spec about the Deck (issue #70) is
+ * ABOUT who is eligible for whom, so gender, "show me" and the photo's moderation
+ * state are the whole subject and have to be settable.
+ *
+ * Omitted traits keep `seedProfile`'s values — a woman who shows everyone, with no
+ * photo at all.
+ */
+export type AthleteTraits = {
+  gender?: Gender;
+  showMe?: ShowMe;
+  delegation?: string;
+  /**
+   * The photo's moderation state, with the canonical object path to match. The
+   * bytes are NOT uploaded: a spec that only needs an athlete to be dealable wants
+   * the row the Deck reads, not a Storage object. Pass a state to specs that render
+   * the photo, and upload separately.
+   */
+  photo?: PhotoState;
+};
+
+/**
  * An Onboarded athlete with a name of their own — `seedProfile` plus a display
  * name, so that a spec about snapshots, queues or walls can tell its people apart
- * on screen (every seeded profile is otherwise "Test Athlete").
+ * on screen (every seeded profile is otherwise "Test Athlete") — and, optionally,
+ * the traits that decide who they are eligible for.
+ *
+ * The photo columns are written by the service role, which the trigger guarding
+ * them lets through (it refuses the two client roles only); `photo_updated_at` is
+ * still stamped by the database, so a seeded 'pending' photo joins the Admin's
+ * queue exactly like an uploaded one.
  */
-export async function seedAthlete(displayName: string): Promise<MintedUser> {
+export async function seedAthlete(
+  displayName: string,
+  traits: AthleteTraits = {},
+): Promise<MintedUser> {
   const user = await createUser();
   await seedProfile(user.id);
-  const { error } = await serviceClient()
+
+  const svc = serviceClient();
+  const { error } = await svc
     .from("profiles")
-    .update({ display_name: displayName })
+    .update({
+      display_name: displayName,
+      ...(traits.gender ? { gender: traits.gender } : {}),
+      ...(traits.delegation ? { delegation: traits.delegation } : {}),
+      ...(traits.photo
+        ? { photo_path: profilePhotoPath(user.id), photo_state: traits.photo }
+        : {}),
+    })
     .eq("id", user.id);
   if (error) throw error;
+
+  if (traits.showMe) {
+    const { error: privateError } = await svc
+      .from("profiles_private")
+      .update({ show_me: traits.showMe })
+      .eq("id", user.id);
+    if (privateError) throw privateError;
+  }
+
   return user;
 }
 
