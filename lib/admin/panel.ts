@@ -30,19 +30,26 @@ export const ADMIN_TABS: readonly AdminTab[] = [
 ];
 
 /**
- * What each tab has waiting. Hardcoded to zero in this cluster: the Panel shell
- * ships before the powers it frames, so nothing is wired to a query yet. Fotos
- * already HAS a source (`profiles.photo_state = 'pending'`, the hand-moderation
- * stopgap) — it just isn't counted here until the queue itself lands, so a
- * pending photo shows as 0 until then.
+ * What each tab has waiting — plain state counts (photos pending / reports open),
+ * NOT the Shell's Tab badge: that one counts events newer than a last-seen mark,
+ * which measures a different thing (what the reader hasn't looked at, not what is
+ * outstanding). The layout reads them server-side per request and hands them down.
  *
- * These are plain state counts (photos pending / reports open), NOT the Shell's
- * Tab badge: that one counts events newer than a last-seen mark, which measures a
- * different thing (what the reader hasn't looked at, not what is outstanding).
- * The layout reads them server-side and hands them down, so wiring them up later
- * is a query here and nothing else.
+ * Fotos is live since issue #59 (`countPendingPhotos`). Reportes stays zero until
+ * the reports table lands with the rest of cluster 5a; there is nothing to count
+ * yet, and a tab that lies about having work is worse than one that says none.
  */
-export const PENDING_COUNTS: Readonly<Record<AdminTabKey, number>> = {
-  fotos: 0,
-  reportes: 0,
-};
+export type AdminPendingCounts = Record<AdminTabKey, number>;
+
+/**
+ * How many items one render of a queue shows. The tab's count above it stays the
+ * true total, so a longer queue is visible as a number and worked off in batches;
+ * the view says so when it is showing a capped page, since a silent cap would read
+ * as "that's all of it". Mobile-first means never building a page of 400
+ * full-size images.
+ *
+ * Here rather than beside the query it bounds because it is a decision about the
+ * VIEW, and because this module is the one both the server and the Panel's client
+ * components can import (the queue's data layer is `server-only`).
+ */
+export const QUEUE_PAGE_SIZE = 50;

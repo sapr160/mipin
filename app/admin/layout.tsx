@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AdminTabs } from "@/components/admin/AdminTabs";
-import { PENDING_COUNTS } from "@/lib/admin/panel";
+import { type AdminPendingCounts } from "@/lib/admin/panel";
+import { countPendingPhotos } from "@/lib/admin/photo-queue";
 import { requireAdmin } from "@/lib/auth/admin";
 import { APP_HOME_PATH } from "@/lib/auth/routes";
 
@@ -35,6 +36,15 @@ export default async function AdminLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   await requireAdmin();
 
+  // Counted after the gate, deliberately: the queue is read with the service role
+  // (ADR 0006), so nothing here may run for a request that isn't an Admin's.
+  // Assembled here rather than in `lib/admin/panel.ts` because that module is
+  // imported by a Client Component, and this count is a service-role read.
+  const counts: AdminPendingCounts = {
+    fotos: await countPendingPhotos(),
+    reportes: 0, // No reports table yet; see AdminPendingCounts.
+  };
+
   return (
     <div
       lang="es"
@@ -46,7 +56,7 @@ export default async function AdminLayout({
           mipin <span className="font-normal text-zinc-500">· panel</span>
         </Link>
       </header>
-      <AdminTabs counts={PENDING_COUNTS} />
+      <AdminTabs counts={counts} />
       <main className="flex flex-1 flex-col px-4 py-6">{children}</main>
     </div>
   );
