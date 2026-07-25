@@ -17,14 +17,18 @@ import { isBanned } from "@/lib/moderation/bans";
  * to onboarding (where the layout may render the Age wall). This is the exact
  * inverse of the onboarding gate, so the two can't both admit the same visitor.
  *
- * Banned athletes get the Suspension wall instead of the Shell (issue #61). This
- * is the whole enforcement of a ban, and it is one check at one choke point on
- * purpose: every logged-in surface an athlete can reach is a Shell route, so
- * covering the layout covers every tab and every deep link at once, including a
- * stale tab's next navigation. It sits AFTER the Onboarded gate because a ban
- * follows a Report and a Report names two Onboarded athletes — a banned account
- * with no profile is not a state this app can produce — so asking in the other
- * order would only cost every signed-out visitor a database round trip.
+ * Banned athletes get the Suspension wall instead of the Shell (issue #61). One
+ * check at one choke point covers every GET an athlete can make: every logged-in
+ * surface is a Shell route, so the layout covers every tab and every deep link at
+ * once, including a stale tab's next navigation. It is NOT the whole enforcement
+ * of a ban — a Server Action runs no layout, so the mutating athlete-facing
+ * actions re-check it themselves (see `isBanned`), the athlete-side twin of the
+ * rule ADR 0006 states for the Panel.
+ *
+ * It sits AFTER the Onboarded gate because a ban follows a Report and a Report
+ * names two Onboarded athletes — a banned account with no profile is not a state
+ * this app can produce — so asking in the other order would only cost every
+ * signed-out visitor a database round trip.
  *
  * Returning the wall rather than redirecting to it is what makes it inescapable:
  * there is no wall URL to leave, no redirect loop to break, and no route the ban

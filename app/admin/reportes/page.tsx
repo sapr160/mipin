@@ -1,6 +1,10 @@
 import { banReported, dismissReport, unbanAthlete } from "../actions";
 import { QueueNotice } from "@/components/admin/QueueNotice";
-import { QUEUE_PAGE_SIZE, reportReasonLabel } from "@/lib/admin/panel";
+import {
+  BAN_NOTE_MAX,
+  QUEUE_PAGE_SIZE,
+  reportReasonLabel,
+} from "@/lib/admin/panel";
 import {
   type ActionOutcome,
   listOpenReports,
@@ -55,6 +59,8 @@ const REPORT_NOTICES = {
   "already-banned":
     "Ese atleta ya estaba expulsado, así que no se creó una segunda expulsión. El reporte quedó marcado como accionado.",
   gone: "No se expulsó a nadie: esa cuenta ya no existe. Descarta el reporte si no queda nada por hacer.",
+  "banned-report-moved":
+    "El atleta quedó expulsado, pero ese reporte ya lo había resuelto otra pestaña, así que no es el que quedó marcado como accionado.",
 } satisfies Partial<Record<ActionOutcome, string>>;
 
 const LIFT_NOTICES = {
@@ -62,7 +68,7 @@ const LIFT_NOTICES = {
     "No se readmitió a nadie: esa expulsión ya no estaba activa. Vuelve a revisar la lista.",
 } satisfies Partial<Record<`lift-${LiftOutcome}`, string>>;
 
-const NOTICES: Record<string, string> = { ...REPORT_NOTICES, ...LIFT_NOTICES };
+const NOTICES = { ...REPORT_NOTICES, ...LIFT_NOTICES };
 
 /**
  * How a date reads to the operator. Pinned to Santo Domingo rather than left to
@@ -83,7 +89,12 @@ export default async function AdminReportesPage({
   const queue = await listOpenReports();
   const bans = await listActiveBans();
   const { notice } = await searchParams;
-  const message = notice ? NOTICES[notice] : undefined;
+  // `Object.hasOwn`, not `in`: `in` walks the prototype chain, so `?notice=
+  // constructor` would pass the check and put a function on the operator's screen.
+  const message =
+    notice && Object.hasOwn(NOTICES, notice)
+      ? NOTICES[notice as keyof typeof NOTICES]
+      : undefined;
 
   return (
     <section className="flex flex-col gap-5">
@@ -159,23 +170,38 @@ function OpenReportItem({ report }: { report: OpenReport }) {
         </time>
       </div>
 
-      <form action={dismissReport} className="flex gap-3">
+      <form action={dismissReport} className="flex flex-col gap-3">
         <input type="hidden" name="reportId" value={report.id} />
-        <button
-          type="submit"
-          data-testid="admin-report-dismiss"
-          className="min-h-12 flex-1 rounded-lg border border-zinc-300 px-4 text-base font-medium transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
-        >
-          Descartar
-        </button>
-        <button
-          type="submit"
-          formAction={banReported}
-          data-testid="admin-report-ban"
-          className="min-h-12 flex-1 rounded-lg border border-red-300 px-4 text-base font-medium text-red-700 transition-colors hover:bg-red-50 dark:border-red-500/40 dark:text-red-400 dark:hover:bg-red-500/10"
-        >
-          Expulsar
-        </button>
+        {/* The Admin's own words for the ban's record, and the only free text in
+            the whole of moderation — reports are canned by design. Optional, and
+            read only by Expulsar: Descartar submits it too and ignores it, which
+            is the price of keeping both acts on one form and one tap apart. */}
+        <input
+          type="text"
+          name="note"
+          maxLength={BAN_NOTE_MAX}
+          placeholder="Nota de la expulsión (opcional)"
+          aria-label="Nota de la expulsión"
+          data-testid="admin-report-ban-note"
+          className="min-h-12 w-full rounded-lg border border-zinc-300 px-4 text-base placeholder:text-zinc-400 dark:border-zinc-700 dark:bg-transparent"
+        />
+        <div className="flex gap-3">
+          <button
+            type="submit"
+            data-testid="admin-report-dismiss"
+            className="min-h-12 flex-1 rounded-lg border border-zinc-300 px-4 text-base font-medium transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
+          >
+            Descartar
+          </button>
+          <button
+            type="submit"
+            formAction={banReported}
+            data-testid="admin-report-ban"
+            className="min-h-12 flex-1 rounded-lg border border-red-300 px-4 text-base font-medium text-red-700 transition-colors hover:bg-red-50 dark:border-red-500/40 dark:text-red-400 dark:hover:bg-red-500/10"
+          >
+            Expulsar
+          </button>
+        </div>
       </form>
     </li>
   );

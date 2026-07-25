@@ -50,8 +50,10 @@ export default async function AdminFotosPage({
 }) {
   const queue = await listPendingPhotos();
   const { notice } = await searchParams;
+  // `Object.hasOwn`, not `in`: `in` walks the prototype chain, so `?notice=
+  // constructor` would pass the check and put a function on the operator's screen.
   const message =
-    notice && notice in NOTICES
+    notice && Object.hasOwn(NOTICES, notice)
       ? NOTICES[notice as keyof typeof NOTICES]
       : undefined;
 

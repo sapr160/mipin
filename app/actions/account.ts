@@ -69,9 +69,11 @@ export async function deleteAccount(formData: FormData): Promise<void> {
   } = await supabase.auth.getUser();
   if (!user) redirect(SIGN_IN_PATH);
 
+  // `Object.hasOwn`, not `in`: `in` walks the prototype chain, so a hand-made
+  // `origin=constructor` would pass and hand `redirect` a function.
   const origin = formData.get("origin");
   const failurePath =
-    typeof origin === "string" && origin in FAILURE_PATH
+    typeof origin === "string" && Object.hasOwn(FAILURE_PATH, origin)
       ? FAILURE_PATH[origin as DeleteOrigin]
       : FAILURE_PATH.perfil;
 

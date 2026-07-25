@@ -136,14 +136,24 @@ async function resolveOpenReport(
  *   - `gone`           — the target deleted their account, so there is nobody left
  *                        to ban. The Report stays open, to be dismissed instead:
  *                        marking it actioned would put a consequence that never
- *                        happened on the audit trail.
+ *                        happened on the audit trail;
+ *   - `banned-report-moved` — the athlete IS banned, but the Report was resolved
+ *                        from somewhere else between reading it and marking it, so
+ *                        it is not the row that records this. Said out loud rather
+ *                        than folded into `applied`, because "the ban happened and
+ *                        the paperwork didn't" is the one outcome the Admin cannot
+ *                        see for themselves: the Report is off the queue either way.
  *
  * Written as an extension of `ResolutionOutcome` rather than as its own four
  * strings, because it IS one: acting is dismissing plus a ban, and the page shows
  * both acts' refusals in one place. A new resolution outcome therefore reaches the
  * Panel's `satisfies` check through this union too.
  */
-export type ActionOutcome = ResolutionOutcome | "already-banned" | "gone";
+export type ActionOutcome =
+  | ResolutionOutcome
+  | "already-banned"
+  | "gone"
+  | "banned-report-moved";
 
 /**
  * Act on a Report: ban the athlete it is about, and mark it actioned (spec #57
@@ -164,7 +174,10 @@ export type ActionOutcome = ResolutionOutcome | "already-banned" | "gone";
  * and decided this person is out, and that decision is not undone by someone
  * dismissing the paperwork a moment earlier.
  */
-export async function actionOpenReport(id: string): Promise<ActionOutcome> {
+export async function actionOpenReport(
+  id: string,
+  note: string | null = null,
+): Promise<ActionOutcome> {
   const { data: report, error } = await createServiceClient()
     .from("reports")
     .select("target_id, reason")
@@ -181,12 +194,32 @@ export async function actionOpenReport(id: string): Promise<ActionOutcome> {
   // why it exists. The column is free-form and admin-only (the migration); this is
   // what the Panel has to write in it today, since acting on a Report is the only
   // way a ban is applied.
-  const outcome = await banUser(
-    report.target_id,
-    `Reporte ${id} · ${reportReasonLabel(report.reason)}`,
-  );
+  const outcome = await banUser(report.target_id, banNote(id, report.reason, note));
 
-  await resolveOpenReport(id, "actioned");
+  // The Report's own resolution can still miss — another tab may have resolved it
+  // in the moment between the read above and here. The ban stands (it is the act
+  // the Admin chose, and it is not undone by someone filing the paperwork first),
+  // but the caller is told, because the queue looks identical either way.
+  if ((await resolveOpenReport(id, "actioned")) === "stale") {
+    return "banned-report-moved";
+  }
 
   return outcome === "already" ? "already-banned" : "applied";
+}
+
+/**
+ * What a ban records about itself, in the Admin's language (the note column is
+ * theirs, and admin-only — see the migration). Always the provenance, so a row
+ * read months later during an appeal says which complaint it answered; then
+ * whatever the Admin typed, if they typed anything. Their words are appended
+ * rather than substituted, so writing some cannot cost the audit trail its link
+ * back to the Report.
+ */
+function banNote(
+  reportId: string,
+  reason: string,
+  note: string | null,
+): string {
+  const provenance = `Reporte ${reportId} · ${reportReasonLabel(reason)}`;
+  return note ? `${provenance} — ${note}` : provenance;
 }

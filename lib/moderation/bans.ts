@@ -31,8 +31,27 @@ import { isMissingTable } from "@/lib/supabase/errors";
 
 /**
  * Whether this account is banned right now — an unlifted `bans` row exists for it.
- * The Shell gate's whole question, asked once per request at the same choke point
- * as Onboarded and the Age wall.
+ * The Shell gate's question, asked once per request at the same choke point as
+ * Onboarded and the Age wall.
+ *
+ * EVERY MUTATING ATHLETE-FACING SERVER ACTION MUST ASK IT TOO. The wall keeps the
+ * session alive on purpose (a banned athlete can still appeal and still delete
+ * their account), and a Server Action runs no layout — so a tab rendered before
+ * the ban still holds live action ids, and without this check a banned athlete
+ * could go on renaming themselves, pushing photos into the Fotos queue and filing
+ * Reports from it. This is the athlete-side twin of the rule ADR 0006 states for
+ * the Panel, and it is the same rule for the same reason: a gate that only covers
+ * GETs covers half the app.
+ *
+ * The refusal is each action's own to shape, which is why this is a question and
+ * not a redirect: a form action lands the athlete back on a Shell route, where the
+ * layout renders the wall, while an action with no page to return to just declines.
+ *
+ * Not asked by the two acts the wall itself offers (`signOut`, `deleteAccount`) —
+ * refusing those would trap a banned athlete in an account they cannot leave — nor
+ * by the ones that write nothing but the caller's own bookkeeping (`markTabSeen`,
+ * `setLocale`): those grant no access to anything and are on the hot path for every
+ * athlete, banned or not.
  *
  * A not-yet-created table reads as "not banned", like `hasProfile` and
  * `isAgeRejected` and unlike the Panel's queues: migrations are pushed by hand,

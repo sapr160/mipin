@@ -2,14 +2,22 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { ADMIN_PATH, ADMIN_REPORTS_PATH } from "@/lib/admin/panel";
+import {
+  ADMIN_PATH,
+  ADMIN_REPORTS_PATH,
+  BAN_NOTE_MAX,
+} from "@/lib/admin/panel";
 import {
   approvePendingPhoto,
   rejectPendingPhoto,
   type ModerationOutcome,
   type ReviewedPhoto,
 } from "@/lib/admin/photo-queue";
-import { actionOpenReport, dismissOpenReport } from "@/lib/admin/report-queue";
+import {
+  actionOpenReport,
+  type ActionOutcome,
+  dismissOpenReport,
+} from "@/lib/admin/report-queue";
 import { requireAdmin } from "@/lib/auth/admin";
 import { liftBan } from "@/lib/moderation/bans";
 
@@ -83,7 +91,7 @@ export async function rejectPhoto(formData: FormData): Promise<void> {
  * the Admin just acted on.
  */
 export async function dismissReport(formData: FormData): Promise<void> {
-  await resolveReport(formData, dismissOpenReport);
+  await moderateReport(formData, dismissOpenReport);
 }
 
 /**
@@ -97,15 +105,34 @@ export async function dismissReport(formData: FormData): Promise<void> {
  * no accuser.
  */
 export async function banReported(formData: FormData): Promise<void> {
-  await resolveReport(formData, actionOpenReport);
+  // The one thing a Panel form supplies that isn't an id: the Admin's own words
+  // for the ban's record. Trimmed, capped and emptied-to-null here, since it is
+  // the only free text anywhere in moderation and the row it lands on is
+  // permanent. Deliberately not validated any harder than that — it is the
+  // operator writing a note to their future self, not input to be parsed.
+  const typed = formData.get("note");
+  const note =
+    typeof typed === "string" && typed.trim()
+      ? typed.trim().slice(0, BAN_NOTE_MAX)
+      : null;
+
+  await moderateReport(formData, (reportId) =>
+    actionOpenReport(reportId, note),
+  );
 }
 
-/** Both report acts have the same shape; only the verb and its outcomes differ. */
-type Resolve<Outcome extends string> = (reportId: string) => Promise<Outcome>;
+/**
+ * Both report acts have the same shape; only the verb differs. Typed on
+ * `ActionOutcome` rather than made generic because it is the wider of the two
+ * unions — dismissing can only ever answer with a subset of what acting can.
+ * Named for the file's existing `moderatePhoto`, not for `resolveOpenReport` in
+ * the data layer, which it would otherwise be one letter away from.
+ */
+type ModerateReport = (reportId: string) => Promise<ActionOutcome>;
 
-async function resolveReport<Outcome extends string>(
+async function moderateReport(
   formData: FormData,
-  act: Resolve<Outcome>,
+  act: ModerateReport,
 ): Promise<never> {
   await requireAdmin();
 

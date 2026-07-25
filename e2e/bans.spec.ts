@@ -347,6 +347,52 @@ test.describe("the Suspension wall", () => {
     }
   });
 
+  test("stops the athlete acting, not just browsing", async ({ page }) => {
+    // The half a layout cannot cover: a Server Action runs no layout, and the wall
+    // keeps the session alive on purpose, so a tab rendered BEFORE the ban still
+    // holds live action ids. Without the actions re-checking, a banned athlete
+    // goes on renaming themselves and pushing photos into the Admin's queue from
+    // it — "no partial access" (spec #57 user story 23) is about POSTs too.
+    const athlete = await seedAthlete("Zoe Insistente");
+    try {
+      await mintSession(page, athlete);
+
+      // Perfil, rendered and usable — the ban lands only afterwards, which is
+      // precisely the stale tab the wall alone cannot reach.
+      await page.goto("/perfil");
+      await expect(page.getByTestId("profile-name")).toHaveValue(
+        "Zoe Insistente",
+      );
+      await banUser(athlete.id);
+
+      // The edit submits into the wall, and changes nothing.
+      await page.getByTestId("profile-name").fill("Nombre Nuevo");
+      await page.getByTestId("profile-save").click();
+      await expect(page.getByTestId("suspension-wall")).toBeVisible();
+      await expect(page.getByTestId("profile-saved")).toHaveCount(0);
+
+      const { data: profile } = await serviceClient()
+        .from("profiles")
+        .select("display_name, photo_state")
+        .eq("id", athlete.id)
+        .single();
+      expect(profile!.display_name).toBe("Zoe Insistente");
+      // And nothing of theirs reached the Admin's photo queue either — the same
+      // gate stands in front of the upload.
+      expect(profile!.photo_state).toBeNull();
+
+      // `submitReport` refuses a banned athlete on the same rule, but it has no
+      // button to press until cluster 6's Matches tab: nothing in the app calls
+      // it yet, and a Server Action needs `cookies()` to be called at all. Left
+      // to that cluster rather than asserted here through a stand-in that would
+      // bypass the very check it claims to test — `fileReport` talks to PostgREST
+      // directly, where RLS knows nothing about bans.
+    } finally {
+      await purgeBansFor(athlete.id);
+      await deleteUser(athlete.id);
+    }
+  });
+
   test("lets the athlete delete their account, and the ban outlives them", async ({
     page,
   }) => {
@@ -396,6 +442,51 @@ test.describe("the Suspension wall", () => {
       await deleteUser(operator.id);
     }
   });
+
+  test("a LIFTED ban outlives the athlete too, still stamped with when it ended", async ({
+    page,
+  }) => {
+    // The other half of #57's retention decision ("same for a lifted ban"), and
+    // not the same test: a lifted ban has left the Panel's list, so nothing on
+    // screen would notice if deletion quietly took it. It is history either way —
+    // an athlete who was banned, appealed, was readmitted and then left still has
+    // a record, which is what a second ban would be judged against.
+    const athlete = await seedAthlete("Bruno Readmitido");
+    let banId: string | undefined;
+    try {
+      banId = await banUser(athlete.id);
+      const { error } = await serviceClient()
+        .from("bans")
+        .update({ lifted_at: new Date().toISOString() })
+        .eq("id", banId);
+      expect(error).toBeNull();
+
+      const [before] = await banRows(athlete.id);
+      expect(before.lifted_at).not.toBeNull();
+
+      // Restored, so they delete their account from Perfil like anyone else.
+      await mintSession(page, athlete);
+      await page.goto("/perfil");
+      await expect(page.getByTestId("suspension-wall")).toHaveCount(0);
+      await page.getByTestId("delete-account-start").click();
+      await page.getByTestId("delete-account-confirm").click();
+      await expect(page).toHaveURL(/localhost:\d+\/$/);
+
+      const { data: row } = await serviceClient()
+        .from("bans")
+        .select("*")
+        .eq("id", banId)
+        .single();
+      expect(row).toMatchObject({
+        user_id: null,
+        user_name: "Bruno Readmitido",
+      });
+      expect(row!.lifted_at).toBe(before.lifted_at);
+    } finally {
+      if (banId) await purgeBans(banId);
+      await deleteUserIfPresent(athlete.id);
+    }
+  });
 });
 
 test.describe("acting on a report", () => {
@@ -424,6 +515,9 @@ test.describe("acting on a report", () => {
 
       await signInAsAdmin(page, operator);
       await page.goto("/admin/reportes");
+      await reportItem(page, reportId)
+        .getByTestId("admin-report-ban-note")
+        .fill("  Fotos de otra persona  ");
       await reportItem(page, reportId).getByTestId("admin-report-ban").click();
 
       // The report left the queue, marked actioned and dated — the audit trail
@@ -439,8 +533,12 @@ test.describe("acting on a report", () => {
         user_name: "Bruno Expulsado",
         lifted_at: null,
       });
+      // The note keeps BOTH: the provenance the Panel always writes, so an appeal
+      // months later can find the complaint, and the Admin's own trimmed words.
       expect(ban.note).toContain(reportId);
       expect(ban.note).toContain(REPORT_REASON_LABELS.harassment);
+      expect(ban.note).toContain("Fotos de otra persona");
+      expect(ban.note).not.toContain("  ");
 
       // The athlete's next request — the same session, the same open tab — is the
       // wall. Being banned is not being signed out.

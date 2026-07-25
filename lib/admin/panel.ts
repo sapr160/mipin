@@ -89,3 +89,16 @@ export function reportReasonLabel(reason: string): string {
  * components can import (the queue's data layer is `server-only`).
  */
 export const QUEUE_PAGE_SIZE = 50;
+
+/**
+ * How much the Admin may write on a ban — the only free text anywhere in
+ * moderation, since reports are canned by design. Enough for a sentence about why
+ * someone is out, and capped because the note lands on an append-only row that
+ * nothing will ever edit.
+ *
+ * Here rather than beside the action that trims it because the input and the trim
+ * have to agree, and a `"use server"` module may export nothing but async
+ * functions — so this is the only file both the form and the action can share it
+ * from.
+ */
+export const BAN_NOTE_MAX = 200;
