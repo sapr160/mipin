@@ -1,4 +1,4 @@
-import { REPORT_REASONS, type ReportReason } from "@/lib/moderation/reports";
+import type { ReportReason } from "@/lib/moderation/reports";
 
 /**
  * The admin panel's shape (issue #58, spec #57): its routes, its two tabs, and
@@ -58,8 +58,13 @@ export const REPORT_REASON_LABELS = {
   other: "Otro",
 } satisfies Record<ReportReason, string>;
 
+// Built from the labels themselves, and the import above is type-only, so this
+// module carries NO runtime dependency on lib/moderation/reports.ts. That matters
+// here and nowhere else in the Panel: `AdminTabs` is a Client Component and
+// imports this file, so a runtime edge would drag `fileReport` — a data-access
+// function — into the browser bundle behind it.
 const labelByReason = new Map<string, string>(
-  REPORT_REASONS.map((reason) => [reason, REPORT_REASON_LABELS[reason]]),
+  Object.entries(REPORT_REASON_LABELS),
 );
 
 /**

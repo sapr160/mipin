@@ -187,6 +187,16 @@ test.describe("the four canned reasons", () => {
     expect(submission({ targetId: "  ", reason: "harassment" })).toEqual({
       ok: false,
     });
+
+    // Surrounding space is the form's, not the athlete's: trimmed on the way
+    // through rather than passed on to be rejected by the database as a
+    // malformed id.
+    expect(
+      submission({ targetId: " some-athlete ", reason: "harassment" }),
+    ).toEqual({
+      ok: true,
+      values: { targetId: "some-athlete", reason: "harassment" },
+    });
   });
 });
 

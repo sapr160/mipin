@@ -35,8 +35,8 @@ create table public.reports (
   -- The four canned reasons (spec #57 user story 12), as slugs. Canned so that
   -- flagging needs no free text in either language — and so the Panel reads a
   -- queue of reasons rather than a queue of essays. Mirrored by `REPORT_REASONS`
-  -- in lib/moderation/reports.ts; e2e/admin-reports.spec.ts asserts the two lists
-  -- still agree, the same drift guard the profiles CHECK constraints have.
+  -- in lib/moderation/reports.ts; e2e/reports.spec.ts asserts the two lists still
+  -- agree, the same drift guard the profiles CHECK constraints have.
   reason text not null check (
     reason in ('fake-scam', 'inappropriate-content', 'harassment', 'other')
   ),
@@ -57,11 +57,12 @@ create table public.reports (
   -- writer can leave a dismissed Report undated or an open one stamped.
   constraint reports_resolution_dated check ((status = 'open') = (resolved_at is null)),
 
-  -- Nobody reports themselves. Written null-tolerantly on purpose: `on delete set
-  -- null` above is an UPDATE, which re-checks this constraint, and deleting BOTH
-  -- parties would leave two nulls — `reporter_id <> target_id` alone would then be
-  -- unknown, fail the check, and abort the very account deletion this row is
-  -- supposed to survive. The two null escapes are what keep the carve-out working.
+  -- Nobody reports themselves. The two null escapes are for the reader, not for
+  -- Postgres: `on delete set null` above is an UPDATE, which re-checks this
+  -- constraint, and deleting BOTH parties leaves two nulls — which is fine either
+  -- way, since a CHECK is satisfied when its expression is TRUE *or NULL*, so bare
+  -- `reporter_id <> target_id` would already survive the carve-out. Spelling the
+  -- null cases out says that was considered rather than got away with.
   constraint reports_not_self check (
     reporter_id is null or target_id is null or reporter_id <> target_id
   )

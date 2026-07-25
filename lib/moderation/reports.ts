@@ -60,9 +60,11 @@ export type ReportSubmissionResult =
  * submission — which is what keeps free text out of a feature whose entire point
  * is that flagging needs none.
  *
- * The target is checked for presence only. Whether it names a real athlete is the
- * database's question (the snapshot trigger refuses one that doesn't), and asking
- * it twice would only put a second, drifting answer in the way.
+ * The target is checked for presence only, and passed on trimmed — the same
+ * treatment `parseProfileForm` gives its text fields. Whether it names a real
+ * athlete is the database's question (the snapshot trigger refuses one that
+ * doesn't), and asking it twice would only put a second, drifting answer in the
+ * way.
  */
 export function parseReportSubmission(
   formData: FormData,
@@ -75,7 +77,7 @@ export function parseReportSubmission(
   }
   if (!isReportReason(reason)) return { ok: false };
 
-  return { ok: true, values: { targetId, reason } };
+  return { ok: true, values: { targetId: targetId.trim(), reason } };
 }
 
 /**

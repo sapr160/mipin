@@ -1,4 +1,5 @@
 import { dismissReport } from "../actions";
+import { QueueNotice } from "@/components/admin/QueueNotice";
 import { QUEUE_PAGE_SIZE, reportReasonLabel } from "@/lib/admin/panel";
 import {
   listOpenReports,
@@ -24,10 +25,14 @@ export const dynamic = "force-dynamic";
 
 /**
  * What the Panel says when an act did not go through cleanly. Keyed by the
- * outcomes of `lib/admin/report-queue.ts` — `satisfies` ties them to that union,
- * so a new outcome that needs words fails to compile rather than reaching the
- * operator as silence. Anything else in the URL is ignored, so a hand-typed
- * `?notice=` can't put words on their screen either.
+ * outcomes of `lib/admin/report-queue.ts` — `satisfies` ties the keys to that
+ * union, so words can only ever be written for an outcome that exists (a typo, or
+ * one since retired, fails to compile). It is `Partial` because `applied` needs no
+ * words, which is also why it cannot force a NEW outcome to be given any: adding
+ * one that should speak and forgetting to is a gap this type does not close.
+ *
+ * Anything else in the URL is ignored, so a hand-typed `?notice=` can't put words
+ * on the operator's screen either.
  */
 const NOTICES = {
   stale:
@@ -61,15 +66,7 @@ export default async function AdminReportesPage({
     <section className="flex flex-col gap-5">
       <h1 className="text-2xl font-semibold tracking-tight">Reportes</h1>
 
-      {message && (
-        <p
-          data-testid="admin-report-notice"
-          role="alert"
-          className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
-        >
-          {message}
-        </p>
-      )}
+      <QueueNotice message={message} testId="admin-report-notice" />
 
       {/* A capped page says so: the count on the tab is the true total, and a
           silent cut-off would read as "that's all of it". */}
