@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { isBanned } from "@/lib/moderation/bans";
 import {
   fileReport,
   parseReportSubmission,
@@ -35,6 +36,12 @@ export async function submitReport(formData: FormData): Promise<ReportOutcome> {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect(SIGN_IN_PATH);
+
+  // A banned athlete files nothing (issue #61). Not a redirect, because this
+  // action has no page of its own to send anyone to — and `refused` is the same
+  // thing every other rejection says here, so a stale tab learns no more from
+  // being banned than it does from a target who just deleted their account.
+  if (await isBanned(user.id)) return "refused";
 
   const parsed = parseReportSubmission(formData);
   if (!parsed.ok) return "refused";

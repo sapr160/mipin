@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { purgeAccount } from "@/lib/auth/account";
 import {
+  APP_HOME_PATH,
   LANDING_PATH,
   ONBOARDING_PATH,
   PERFIL_PATH,
@@ -11,26 +12,32 @@ import {
 } from "@/lib/auth/routes";
 
 /**
- * Which screen the confirmation was pressed on — Perfil, or the Age wall of an
- * account that never got a profile (issue #50). It selects nothing but where a
- * failed deletion returns to; see `FAILURE_PATH`.
+ * Which screen the confirmation was pressed on — Perfil, the Age wall of an
+ * account that never got a profile (issue #50), or the Suspension wall of a banned
+ * athlete (issue #61). It selects nothing but where a failed deletion returns to;
+ * see `FAILURE_PATH`.
  */
-export type DeleteOrigin = "perfil" | "wall";
+export type DeleteOrigin = "perfil" | "wall" | "suspension";
 
 /**
  * Where a failed deletion re-renders, per origin. Deletion is retryable by
- * construction (see `purgeAccount`), so both land back on the screen that offers
+ * construction (see `purgeAccount`), so each lands back on the screen that offers
  * the affordance rather than on an error page — Perfil still on its confirmation
  * step, with the generic notice; onboarding, where the layout re-renders the Age
- * wall. The wall carries no notice: it is rendered by a layout, which gets no
+ * wall; the app, where the Shell layout re-renders the Suspension wall.
+ *
+ * Neither wall carries a notice: both are rendered by a layout, which gets no
  * `searchParams` to read one from. A walled athlete therefore sees the wall again,
  * with the deletion still on offer, which is the retry the notice would have asked
- * for. Sending them to Perfil instead would only bounce them here through a page
- * their account can't open.
+ * for. The two walls need separate entries because they are two different layouts:
+ * sending a banned athlete to onboarding would bounce them through a route their
+ * (onboarded) account cannot open, and sending a walled one into the app would do
+ * the same in reverse.
  */
 const FAILURE_PATH: Record<DeleteOrigin, string> = {
   perfil: `${PERFIL_PATH}?confirmDelete=1&deleteError=1`,
   wall: ONBOARDING_PATH,
+  suspension: APP_HOME_PATH,
 };
 
 /**
@@ -62,9 +69,13 @@ export async function deleteAccount(formData: FormData): Promise<void> {
   } = await supabase.auth.getUser();
   if (!user) redirect(SIGN_IN_PATH);
 
+  // `Object.hasOwn`, not `in`: `in` walks the prototype chain, so a hand-made
+  // `origin=constructor` would pass and hand `redirect` a function.
   const origin = formData.get("origin");
   const failurePath =
-    origin === "wall" ? FAILURE_PATH.wall : FAILURE_PATH.perfil;
+    typeof origin === "string" && Object.hasOwn(FAILURE_PATH, origin)
+      ? FAILURE_PATH[origin as DeleteOrigin]
+      : FAILURE_PATH.perfil;
 
   try {
     await purgeAccount(user.id);

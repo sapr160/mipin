@@ -56,6 +56,11 @@
     "title": "mipin is only for users 18+",
     "body": "We can't create your account. This decision is permanent for this account."
   },
+  "SuspensionWall": {
+    "title": "Your account is suspended",
+    "body": "Moderation suspended your mipin account. While the suspension is active you can't use the app.",
+    "appeal": "Think this is a mistake? Write to us and we'll take a look:"
+  },
   "Profile": {
     "title": "Your profile",
     "editTitle": "Edit profile",

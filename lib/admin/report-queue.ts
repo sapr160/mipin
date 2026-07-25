@@ -1,5 +1,6 @@
 import "server-only";
-import { QUEUE_PAGE_SIZE } from "@/lib/admin/panel";
+import { QUEUE_PAGE_SIZE, reportReasonLabel } from "@/lib/admin/panel";
+import { banUser } from "@/lib/moderation/bans";
 import { createServiceClient } from "@/lib/supabase/service";
 
 /**
@@ -101,9 +102,21 @@ export type ResolutionOutcome = "applied" | "stale";
 export async function dismissOpenReport(
   id: string,
 ): Promise<ResolutionOutcome> {
+  return resolveOpenReport(id, "dismissed");
+}
+
+/**
+ * The one write both resolutions share: the Report leaves the queue, dated with
+ * what happened to it. Everything said about `eq("status", "open")` above applies
+ * to acting as much as to dismissing.
+ */
+async function resolveOpenReport(
+  id: string,
+  status: "dismissed" | "actioned",
+): Promise<ResolutionOutcome> {
   const { data, error } = await createServiceClient()
     .from("reports")
-    .update({ status: "dismissed", resolved_at: new Date().toISOString() })
+    .update({ status, resolved_at: new Date().toISOString() })
     .eq("id", id)
     .eq("status", "open")
     .select("id")
@@ -111,4 +124,102 @@ export async function dismissOpenReport(
   if (error) throw error;
 
   return data ? "applied" : "stale";
+}
+
+/**
+ * What acting on a Report did (issue #61):
+ *   - `applied`        — the target is banned and the Report is marked actioned;
+ *   - `already-banned` — the target was already out, so no second ban was written
+ *                        (one active ban per account); the Report is still marked
+ *                        actioned, because it did lead to this person being out;
+ *   - `stale`          — that Report was no longer open; nothing was done;
+ *   - `gone`           — the target deleted their account, so there is nobody left
+ *                        to ban. The Report stays open, to be dismissed instead:
+ *                        marking it actioned would put a consequence that never
+ *                        happened on the audit trail;
+ *   - `banned-report-moved` — the athlete IS banned, but the Report was resolved
+ *                        from somewhere else between reading it and marking it, so
+ *                        it is not the row that records this. Said out loud rather
+ *                        than folded into `applied`, because "the ban happened and
+ *                        the paperwork didn't" is the one outcome the Admin cannot
+ *                        see for themselves: the Report is off the queue either way.
+ *
+ * Written as an extension of `ResolutionOutcome` rather than as its own four
+ * strings, because it IS one: acting is dismissing plus a ban, and the page shows
+ * both acts' refusals in one place. A new resolution outcome therefore reaches the
+ * Panel's `satisfies` check through this union too.
+ */
+export type ActionOutcome =
+  | ResolutionOutcome
+  | "already-banned"
+  | "gone"
+  | "banned-report-moved";
+
+/**
+ * Act on a Report: ban the athlete it is about, and mark it actioned (spec #57
+ * user story 17 — the audit trail links complaint to consequence). The Panel's
+ * only path to a ban; there is no ban-anyone surface, because a ban is the answer
+ * to a complaint and the complaint is what it has to be justified by.
+ *
+ * Two writes in two tables, in this order deliberately. The ban goes first, so a
+ * failure between them leaves the Report OPEN with the athlete banned — which the
+ * Admin resolves by pressing the same button again: the second ban is refused as a
+ * duplicate (`already-banned`) and the Report is marked actioned. The reverse order
+ * fails the other way, with a Report marked actioned and nobody banned, and no
+ * screen left showing the problem.
+ *
+ * The read before them is what a `gone` target and a stale Report are recognised
+ * by, and it is not a lock: between it and the ban, another tab could resolve the
+ * Report. The ban still lands, which is right — the Admin looked at this complaint
+ * and decided this person is out, and that decision is not undone by someone
+ * dismissing the paperwork a moment earlier.
+ */
+export async function actionOpenReport(
+  id: string,
+  note: string | null = null,
+): Promise<ActionOutcome> {
+  const { data: report, error } = await createServiceClient()
+    .from("reports")
+    .select("target_id, reason")
+    .eq("id", id)
+    .eq("status", "open")
+    .maybeSingle();
+  if (error) throw error;
+
+  if (!report) return "stale";
+  if (!report.target_id) return "gone";
+
+  // The note is the ban's provenance: which complaint it followed from, in the
+  // Admin's own language, so a row read months later during an appeal still says
+  // why it exists. The column is free-form and admin-only (the migration); this is
+  // what the Panel has to write in it today, since acting on a Report is the only
+  // way a ban is applied.
+  const outcome = await banUser(report.target_id, banNote(id, report.reason, note));
+
+  // The Report's own resolution can still miss — another tab may have resolved it
+  // in the moment between the read above and here. The ban stands (it is the act
+  // the Admin chose, and it is not undone by someone filing the paperwork first),
+  // but the caller is told, because the queue looks identical either way.
+  if ((await resolveOpenReport(id, "actioned")) === "stale") {
+    return "banned-report-moved";
+  }
+
+  return outcome === "already" ? "already-banned" : "applied";
+}
+
+/**
+ * What a ban records about itself, in the Admin's language (the note column is
+ * theirs, and admin-only — see the migration). Always the provenance, so a row
+ * read months later during an appeal says which complaint it answered; then
+ * whatever the Admin typed, if they typed anything. Their words are appended
+ * rather than substituted, so writing some cannot cost the audit trail its link
+ * back to the Report.
+ */
+function banNote(
+  reportId: string,
+  reason: string,
+  note: string | null,
+): string {
+  const provenance = `Reporte ${reportId} · ${reportReasonLabel(reason)}`;
+  return note ? `${provenance} — ${note}` : provenance;
 }

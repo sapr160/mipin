@@ -246,6 +246,22 @@ export async function seedProfile(userId: string): Promise<void> {
 }
 
 /**
+ * An Onboarded athlete with a name of their own — `seedProfile` plus a display
+ * name, so that a spec about snapshots, queues or walls can tell its people apart
+ * on screen (every seeded profile is otherwise "Test Athlete").
+ */
+export async function seedAthlete(displayName: string): Promise<MintedUser> {
+  const user = await createUser();
+  await seedProfile(user.id);
+  const { error } = await serviceClient()
+    .from("profiles")
+    .update({ display_name: displayName })
+    .eq("id", user.id);
+  if (error) throw error;
+  return user;
+}
+
+/**
  * Grant admin privilege by inserting the user's `admins` row via the service role
  * (issue #58 / ADR 0006) — the exact stand-in for the operator's hand-insert in
  * the Supabase dashboard, which is the only way privilege is ever granted and is
@@ -270,6 +286,21 @@ export async function revokeAdmin(userId: string): Promise<void> {
     .delete()
     .eq("user_id", userId);
   if (error) throw error;
+}
+
+/**
+ * The operator the Panel is for: an Onboarded account with an `admins` row and a
+ * session in `page`. Onboarded because a bounced Admin would land in the Shell, and
+ * a spec that fails the gate should fail on the Panel's assertions rather than on
+ * an onboarding redirect.
+ */
+export async function signInAsAdmin(
+  page: Page,
+  user: MintedUser,
+): Promise<void> {
+  await seedProfile(user.id);
+  await grantAdmin(user.id);
+  await mintSession(page, user);
 }
 
 export const test = base.extend<{ authedPage: Page; onboardedPage: Page }>({

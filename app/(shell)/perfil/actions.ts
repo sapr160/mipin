@@ -6,7 +6,31 @@ import { createClient } from "@/lib/supabase/server";
 import { parseProfileEdit } from "@/lib/auth/profile-form";
 import { validatePhotoUpload } from "@/lib/auth/profile-photo";
 import { storeProfilePhoto } from "@/lib/auth/profile";
+import { isBanned } from "@/lib/moderation/bans";
 import { PERFIL_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
+
+/**
+ * Both acts here re-check the ban as well as the session (issue #61). A Server
+ * Action runs no layout, so the Shell's wall does not cover them, and the wall
+ * deliberately keeps the session alive — without the check a banned athlete could
+ * go on renaming themselves and pushing fresh photos into the Admin's queue from a
+ * tab rendered before the ban.
+ *
+ * Returning to Perfil is the whole refusal, and it needs no words: the Shell
+ * layout renders the wall there, so the athlete lands on the wall having changed
+ * nothing. No notice has to be written for a state the app deliberately never
+ * explains twice.
+ *
+ * The layout is revalidated first, and that is load-bearing rather than tidy: the
+ * tab this arrives from was rendered BEFORE the ban, so the client router still
+ * holds a Shell payload with no wall in it and would answer the redirect from
+ * cache — the athlete would be refused and shown their profile anyway. The Panel's
+ * acts revalidate for the same reason.
+ */
+function redirectToWall(): never {
+  revalidatePath(PERFIL_PATH, "layout");
+  redirect(PERFIL_PATH);
+}
 
 /**
  * The Perfil tab's edit submit (issue #35): an Onboarded athlete updates their
@@ -29,6 +53,7 @@ export async function updateProfile(formData: FormData): Promise<void> {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect(SIGN_IN_PATH);
+  if (await isBanned(user.id)) redirectToWall();
 
   const parsed = parseProfileEdit(formData);
   if (!parsed.ok) redirect(`${PERFIL_PATH}?error=1`);
@@ -70,6 +95,7 @@ export async function uploadProfilePhoto(formData: FormData): Promise<void> {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect(SIGN_IN_PATH);
+  if (await isBanned(user.id)) redirectToWall();
 
   const result = validatePhotoUpload(formData.get("photo"));
   // The form's file input is required, so an empty submission is a tamper/JS-off
