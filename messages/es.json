@@ -85,6 +85,18 @@
     "deleteCancel": "Cancelar",
     "deleteError": "No pudimos eliminar tu cuenta. Inténtalo de nuevo."
   },
+  "Matches": {
+    "segmentDeck": "Descubrir",
+    "segmentList": "Tus matches",
+    "next": "Siguiente",
+    "loading": "Cargando…",
+    "lockedTitle": "Necesitas una foto aprobada",
+    "lockedBody": "Para descubrir atletas —y que ellos te descubran— sube tu foto en Perfil. En cuanto la aprobemos, puedes empezar.",
+    "lockedLink": "Ir a Perfil",
+    "emptyTitle": "No hay más atletas por ahora",
+    "emptyBody": "Vuelve más tarde: cada día se suman más atletas.",
+    "listSoon": "Aquí verás tus matches muy pronto."
+  },
   "Welcome": {
     "title": "¡Listo! Comparte con tu equipo",
     "body": "Mientras más atletas se unan, mejor será tu feed de intercambios. Compártelo en tu grupo.",

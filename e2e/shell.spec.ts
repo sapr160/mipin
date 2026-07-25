@@ -1,8 +1,8 @@
 import { expect, skipWithoutLiveAuth, test } from "./support/auth";
 
-// The three tabs still awaiting their feature; Perfil is real since issue #35
-// and is asserted separately below.
-const STUB_TABS = ["/pines", "/intercambios", "/matches"];
+// The two tabs still awaiting their feature; Perfil is real since issue #35 and
+// Matches since issue #71, and both are asserted separately below.
+const STUB_TABS = ["/pines", "/intercambios"];
 const TAB_BAR = { name: /Navegación|Navigation/ };
 
 /**
@@ -38,6 +38,30 @@ test.describe("the Shell", () => {
       await expect(onboardedPage.getByText(/Proyecto independiente/)).toBeVisible();
     });
   }
+
+  test("/matches renders the Matches tab inside the Shell", async ({
+    onboardedPage,
+  }) => {
+    await onboardedPage.goto("/matches");
+
+    // Header wordmark
+    await expect(
+      onboardedPage.getByRole("link", { name: "mipin" }),
+    ).toBeVisible();
+    // The tab is a real feature now, not the stub. The fixture athlete has no
+    // photo, so what shows is the Deck's unlock state — and the segment control
+    // beside it, which is the half of the tab the photo gate never closes. The
+    // Deck itself is `matches-deck.spec.ts`'s subject.
+    await expect(onboardedPage.getByTestId("matches-segment-deck")).toBeVisible();
+    await expect(onboardedPage.getByTestId("deck-locked")).toBeVisible();
+    await expect(onboardedPage.getByText("Muy pronto")).toHaveCount(0);
+    // Same Shell frame: the four-destination tab bar and the footer.
+    const tabBar = onboardedPage.getByRole("navigation", TAB_BAR);
+    await expect(tabBar.getByRole("link")).toHaveCount(4);
+    await expect(
+      onboardedPage.getByText(/Proyecto independiente/),
+    ).toBeVisible();
+  });
 
   test("/perfil renders profile management inside the Shell", async ({
     onboardedPage,

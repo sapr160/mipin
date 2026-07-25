@@ -1,5 +1,6 @@
 import {
   type AthleteTraits,
+  clientFor,
   deleteAccountFromPerfil,
   deleteUser,
   deleteUserIfPresent,
@@ -8,11 +9,11 @@ import {
   type MintedUser,
   seedAthlete,
   serviceClient,
-  signedInClient,
   skipWithoutLiveAuth,
   test,
 } from "./support/auth";
 import { profilePhotoPath } from "@/lib/auth/profile-photo";
+import type { DeckRow } from "@/lib/matching/deck";
 
 /**
  * The Deck substrate (issue #70, spec #69, ADR 0007, domain terms "Deck", "Swipe",
@@ -81,44 +82,18 @@ const UNIQUE_VIOLATED = "23505";
  */
 const DECK_BATCH_SIZE = 20;
 
-/** A card as `get_deck` deals it. Note what is not here: gender. */
-type DeckCard = {
-  id: string;
-  display_name: string;
-  delegation: string;
-  sport: string;
-  photo_path: string;
-};
-
-/**
- * One signed-in client per athlete, minted once and kept.
- *
- * `signedInClient` signs in every time it is called, and this spec asks the same
- * athlete for their deck over and over — before a rule applies, and after — so
- * without this it would spend dozens of sign-ins on a handful of sessions and push
- * the whole suite into Supabase's auth rate limit, taking unrelated specs down with
- * it. The session is the thing under test, not the act of minting one; that has its
- * own spec.
- */
-const sessions = new Map<string, Awaited<ReturnType<typeof signedInClient>>>();
-
-async function clientFor(user: MintedUser) {
-  const held = sessions.get(user.id);
-  if (held) return held;
-  const client = await signedInClient(user);
-  sessions.set(user.id, client);
-  return client;
-}
-
 /**
  * The caller's deck, over their own JWT — the one call every athlete-facing deck
- * read will be made of, and the only way to see another athlete at all.
+ * read will be made of, and the only way to see another athlete at all. `DeckRow`
+ * is the app's own declaration of what the RPC returns, imported rather than
+ * re-typed so this spec asserts the contract the app is written against — note
+ * what is not in it, in both places at once: gender.
  */
-async function deck(caller: MintedUser): Promise<DeckCard[]> {
+async function deck(caller: MintedUser): Promise<DeckRow[]> {
   const client = await clientFor(caller);
   const { data, error } = await client.rpc("get_deck");
   expect(error).toBeNull();
-  const cards = (data ?? []) as DeckCard[];
+  const cards = (data ?? []) as DeckRow[];
   expect(cards.length).toBeLessThanOrEqual(DECK_BATCH_SIZE);
   return cards;
 }
