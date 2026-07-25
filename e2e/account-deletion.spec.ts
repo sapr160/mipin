@@ -21,6 +21,9 @@ import { PHOTO_BUCKET, profilePhotoPath } from "@/lib/auth/profile-photo";
  * the other live-DB specs.
  */
 
+/** The row a walled account leaves behind — it holds the minor's submitted DOB. */
+const AGE_REJECTIONS = { table: "age_rejections", key: "user_id" } as const;
+
 /**
  * Every table that hangs off an auth account today, with the column that keys it
  * — all CASCADE per ADR 0004, so all of them must be empty afterwards.
@@ -28,8 +31,18 @@ import { PHOTO_BUCKET, profilePhotoPath } from "@/lib/auth/profile-photo";
 const OWNED_TABLES = [
   { table: "profiles", key: "id" },
   { table: "profiles_private", key: "id" },
-  { table: "age_rejections", key: "user_id" },
+  AGE_REJECTIONS,
 ];
+
+/** The rows one account owns in one of those tables, read past RLS. */
+async function rowsIn(
+  { table, key }: (typeof OWNED_TABLES)[number],
+  userId: string,
+) {
+  return (
+    (await serviceClient().from(table).select("*").eq(key, userId)).data ?? []
+  );
+}
 test.describe("account deletion", () => {
   skipWithoutLiveAuth();
   test.use({ locale: "es-DO" });
@@ -91,14 +104,12 @@ test.describe("account deletion", () => {
 
       const folder = async () =>
         (await svc.storage.from(PHOTO_BUCKET).list(user.id)).data ?? [];
-      const rowsIn = async ({ table, key }: (typeof OWNED_TABLES)[number]) =>
-        (await svc.from(table).select("*").eq(key, user.id)).data ?? [];
 
       // Everything is really there before the deletion, so nothing below can
       // pass by having never existed.
       expect(await folder()).not.toEqual([]);
       for (const owned of OWNED_TABLES) {
-        expect(await rowsIn(owned)).toHaveLength(1);
+        expect(await rowsIn(owned, user.id)).toHaveLength(1);
       }
 
       await page.getByTestId("delete-account-start").click();
@@ -108,7 +119,7 @@ test.describe("account deletion", () => {
       // The cascade took every row, and the purge took the object the cascade
       // could never reach.
       for (const owned of OWNED_TABLES) {
-        expect(await rowsIn(owned)).toEqual([]);
+        expect(await rowsIn(owned, user.id)).toEqual([]);
       }
       expect(await folder()).toEqual([]);
 
@@ -198,6 +209,52 @@ test.describe("account deletion", () => {
         .remove([profilePhotoPath(stayer.id)]);
       await deleteUserIfPresent(leaver.id);
       await deleteUserIfPresent(stayer.id);
+    }
+  });
+
+  test("an Age-walled account deletes itself from the wall, rejection row and all", async ({
+    page,
+  }) => {
+    const user = await createUser();
+    try {
+      // Walled the way a real minor is: by submitting an under-18 date of birth
+      // to the gate, which records the rejection row this test then watches for.
+      await mintSession(page, user);
+      await page.goto("/registro");
+      await page.getByTestId("dob-input").fill("2015-06-15");
+      await page.getByTestId("dob-submit").click();
+      await expect(page.getByTestId("age-wall")).toBeVisible();
+
+      const rejections = () => rowsIn(AGE_REJECTIONS, user.id);
+      expect(await rejections()).toHaveLength(1);
+
+      // The same one-confirmation ceremony as Perfil, on the one screen this
+      // account can reach: reaching for the delete destroys nothing, and backing
+      // out of the confirmation — here, closing the disclosure again — leaves the
+      // walled athlete exactly where they were.
+      await page.getByTestId("delete-account-start").click();
+      await expect(page.getByTestId("delete-account-warning")).toBeVisible();
+      // Backing out is labelled, not guessed at: the affordance that opened the
+      // confirmation reads "Cancelar" while it stands open.
+      await expect(
+        page.getByTestId("delete-account-start").getByText("Cancelar"),
+      ).toBeVisible();
+      await page.getByTestId("delete-account-start").click();
+      await expect(page.getByTestId("delete-account-warning")).toBeHidden();
+      expect(await rejections()).toHaveLength(1);
+
+      await page.getByTestId("delete-account-start").click();
+      await page.getByTestId("delete-account-confirm").click();
+
+      // Back on the Landing, with the row that held the minor's submitted DOB
+      // gone and the session it was deleted from no longer admitted anywhere.
+      await expect(page).toHaveURL(/localhost:\d+\/$/);
+      await expect(page.getByTestId("landing-non-affiliation")).toBeVisible();
+      expect(await rejections()).toEqual([]);
+      await page.goto("/registro");
+      await expect(page).toHaveURL(/\/entrar/);
+    } finally {
+      await deleteUserIfPresent(user.id);
     }
   });
 
