@@ -9,6 +9,8 @@ import {
   test,
 } from "./support/auth";
 import type { Page } from "@playwright/test";
+import { largePngUpload } from "./support/image";
+import { profilePhotoPath } from "@/lib/auth/profile-photo";
 
 /**
  * Onboarding step 2 end to end (issue #34), driven by the auth fixture against
@@ -30,7 +32,12 @@ test.describe("profile creation and Onboarded gating", () => {
   /** Drive the two-step signup UI for `user` through to the Share interstitial. */
   async function onboard(
     page: Page,
-    fields: { name: string; gender: string; bio?: string },
+    fields: {
+      name: string;
+      gender: string;
+      bio?: string;
+      photo?: { name: string; mimeType: string; buffer: Buffer };
+    },
   ): Promise<void> {
     // Arrive via a tagged link so first-touch = share is captured, then step 1.
     await page.goto("/registro?src=share");
@@ -46,6 +53,9 @@ test.describe("profile creation and Onboarded gating", () => {
     await page.locator(`input[name="gender"][value="${fields.gender}"]`).check();
     // "show me" is left at its default (everyone), asserted below.
     if (fields.bio) await page.getByTestId("profile-bio").fill(fields.bio);
+    if (fields.photo) {
+      await page.getByTestId("profile-photo-input").setInputFiles(fields.photo);
+    }
     await page.getByTestId("consent-age").check();
     await page.getByTestId("consent-terms").check();
     await page.getByTestId("profile-submit").click();
@@ -113,6 +123,40 @@ test.describe("profile creation and Onboarded gating", () => {
       await expect(page).toHaveURL(/\/pines/);
       await page.goto("/registro");
       await expect(page).toHaveURL(/\/pines/);
+    } finally {
+      await deleteUser(user.id);
+    }
+  });
+
+  test("signup completes with a multi-megabyte photo, the size real phones produce", async ({
+    page,
+  }) => {
+    const user = await createUser();
+    try {
+      await mintSession(page, user);
+      // 2 MB: under MAX_PHOTO_BYTES (5 MiB), over Next's default 1 MB Server
+      // Action body limit. Production returned a bare 413 here — the framework
+      // rejects the request before `createProfile` runs, so the form's own
+      // `?error=1` bounce never happens and the athlete gets a dead page.
+      await onboard(page, {
+        name: "Pincoya",
+        gender: "woman",
+        photo: largePngUpload(),
+      });
+
+      // Reaching the interstitial proves the action ran; the recorded photo
+      // proves the bytes survived the trip rather than being silently dropped.
+      await expect(page.getByTestId("welcome")).toBeVisible();
+      const svc = serviceClient();
+      const { data: profile } = await svc
+        .from("profiles")
+        .select("photo_path, photo_state")
+        .eq("id", user.id)
+        .single();
+      expect(profile).toMatchObject({
+        photo_path: profilePhotoPath(user.id),
+        photo_state: "pending",
+      });
     } finally {
       await deleteUser(user.id);
     }

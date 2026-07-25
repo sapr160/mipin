@@ -18,6 +18,18 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: __dirname,
   },
+  experimental: {
+    serverActions: {
+      // Profile photos reach the server inside a Server Action's body, and Next
+      // caps that at 1 MB by default — well under the 5 MiB the app actually
+      // promises (MAX_PHOTO_BYTES in lib/auth/profile-photo.ts, itself mirroring
+      // the bucket's file_size_limit). Anything in the gap — i.e. any ordinary
+      // phone photo — was killed by the framework before the action ran, so the
+      // form's `?error=1` bounce never fired and the athlete got a bare 413.
+      // Keep this above MAX_PHOTO_BYTES, with room for the rest of the form.
+      bodySizeLimit: "6mb",
+    },
+  },
 };
 
 export default withNextIntl(withMDX(nextConfig));
