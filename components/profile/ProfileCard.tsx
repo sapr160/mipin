@@ -18,6 +18,13 @@ import { photoPlaceholder, type ProfilePhoto } from "@/lib/auth/profile-photo";
  *
  * Presentational and framework-light — it takes plain values and reads no
  * session — so it renders anywhere a caller has resolved the public fields.
+ *
+ * `onPhotoError` exists for the one caller that holds a signed URL longer than it
+ * takes to paint (the Deck, issue #71): a URL is a bearer token with an expiry, so
+ * a card dealt long enough ago can have a photo the browser is refused. A server
+ * caller passes nothing and gets today's behaviour; a client caller passing it can
+ * re-render with `photo` null and land on the neutral placeholder, keeping
+ * `resolveProfilePhoto`'s promise that a broken image never reaches the page.
  */
 export function ProfileCard({
   displayName,
@@ -27,6 +34,7 @@ export function ProfileCard({
   locale,
   photo,
   pendingLabel,
+  onPhotoError,
 }: {
   displayName: string;
   delegation: string;
@@ -35,6 +43,7 @@ export function ProfileCard({
   locale: string;
   photo?: ProfilePhoto | null;
   pendingLabel?: string;
+  onPhotoError?: () => void;
 }) {
   const delegationLabel = delegationName(delegation, locale) ?? delegation;
   const sportLabel = disciplineName(sport, locale) ?? sport;
@@ -51,6 +60,7 @@ export function ProfileCard({
             src={photo.url}
             alt=""
             data-testid="profile-photo"
+            onError={onPhotoError}
             className="h-24 w-24 rounded-full object-cover"
           />
           {photo.pending && pendingLabel ? (

@@ -85,6 +85,18 @@
     "deleteCancel": "Cancel",
     "deleteError": "We couldn't delete your account. Please try again."
   },
+  "Matches": {
+    "segmentDeck": "Discover",
+    "segmentList": "Your matches",
+    "next": "Next",
+    "loading": "Loading…",
+    "lockedTitle": "You need an approved photo",
+    "lockedBody": "To discover athletes — and be discovered — add your photo in Profile. As soon as we approve it, you can start.",
+    "lockedLink": "Go to Profile",
+    "emptyTitle": "No more athletes right now",
+    "emptyBody": "Check back later — new athletes join every day.",
+    "listSoon": "Your matches will show up here soon."
+  },
   "Welcome": {
     "title": "You're in! Share with your team",
     "body": "The more athletes join, the better your exchange feed. Send it to your team group.",

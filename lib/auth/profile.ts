@@ -131,19 +131,55 @@ export type ResolvedPhoto = {
 };
 
 /**
- * How long a minted photo URL stays valid. The card is server-rendered per
- * request and the browser fetches the image immediately, so this only needs to
- * outlast page load; short by design, since a signed URL is a bearer token.
+ * How long a minted photo URL stays valid for a server-rendered card. The page is
+ * rendered per request and the browser fetches the image immediately, so this only
+ * needs to outlast page load; short by design, since a signed URL is a bearer
+ * token. A caller whose page HOLDS its URLs open instead of spending them at once
+ * needs its own, longer window and passes it in — see `DECK_URL_TTL_SECONDS` and
+ * the Panel's `QUEUE_URL_TTL_SECONDS`.
  */
 const PHOTO_URL_TTL_SECONDS = 120;
 
 /**
+ * Signed read URLs for stored photos, keyed by storage path — the app's ONE
+ * minting path, and the reason there is only one: the bucket is private with no
+ * client read policy at all, so the service role used here is the whole of what
+ * turns a stored object into something a browser can fetch.
+ *
+ * It asks no questions. Whether a given photo may be shown to a given viewer is a
+ * decision, and it is made before this is called, in exactly two places:
+ * `resolveProfilePhoto` below (the general case, via `photoDisposition`) and
+ * `get_deck` in the database (the Deck's case, where the same rule is applied to
+ * every candidate under ADR 0007). Do not add a third caller without a gate.
+ *
+ * Fails soft, per path and in bulk: a path that cannot be signed is simply absent
+ * from the map, as is every path if the call itself fails. Callers render the
+ * neutral placeholder for those — one broken upload costs one picture, never the
+ * page.
+ */
+export async function signPhotoUrls(
+  paths: readonly string[],
+  ttlSeconds: number,
+): Promise<Map<string, string>> {
+  const urls = new Map<string, string>();
+  if (paths.length === 0) return urls;
+
+  const { data } = await createServiceClient()
+    .storage.from(PHOTO_BUCKET)
+    .createSignedUrls([...new Set(paths)], ttlSeconds);
+
+  for (const entry of data ?? []) {
+    if (entry.path && entry.signedUrl) urls.set(entry.path, entry.signedUrl);
+  }
+  return urls;
+}
+
+/**
  * Resolve a profile's photo for rendering, enforcing the visibility rule
  * (`photoDisposition`) and then — only when a photo should be shown — minting a
- * short-lived signed URL through the service role. The service role is used
- * deliberately: the bucket is private with no client read policy, so this helper
- * is the single gate deciding who sees a photo, not Storage's ACL. A viewer is
- * the owner iff they're looking at their own row; callers pass that in.
+ * short-lived signed URL. This is the gate deciding who sees a photo, not
+ * Storage's ACL. A viewer is the owner iff they're looking at their own row;
+ * callers pass that in.
  *
  * Fails safe to the placeholder if the state says a photo exists but the object
  * can't be signed (e.g. an upload that never completed) — a broken image should
@@ -162,13 +198,13 @@ export async function resolveProfilePhoto(
   // necessarily 'approved'. Mint the signed URL.
   if (!profile.photoPath) return { photo: null, rejected: false };
 
-  const { data, error } = await createServiceClient()
-    .storage.from(PHOTO_BUCKET)
-    .createSignedUrl(profile.photoPath, PHOTO_URL_TTL_SECONDS);
-  if (error || !data?.signedUrl) return { photo: null, rejected: false };
+  const url = (
+    await signPhotoUrls([profile.photoPath], PHOTO_URL_TTL_SECONDS)
+  ).get(profile.photoPath);
+  if (!url) return { photo: null, rejected: false };
 
   return {
-    photo: { url: data.signedUrl, pending: disposition.pending },
+    photo: { url, pending: disposition.pending },
     rejected: false,
   };
 }

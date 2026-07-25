@@ -154,6 +154,31 @@ export async function signedInClient(user: MintedUser) {
   return client;
 }
 
+const heldClients = new Map<string, Awaited<ReturnType<typeof signedInClient>>>();
+
+/**
+ * The same client as `signedInClient`, but minted once per athlete and kept.
+ *
+ * `signedInClient` signs in every time it is called, and a spec that asks the same
+ * athlete for the same thing repeatedly — before a rule applies, and after — would
+ * otherwise spend dozens of sign-ins on a handful of sessions and push the whole
+ * suite into Supabase's auth rate limit, taking unrelated specs down with it. The
+ * session is the thing under test in those specs, not the act of minting one; that
+ * has its own spec. Reach for `signedInClient` directly when a fresh sign-in IS
+ * the point.
+ *
+ * Keyed by user id, so re-creating an identity (a deleted account signing up
+ * again) yields a different id and therefore a different client.
+ */
+export async function clientFor(user: MintedUser) {
+  const held = heldClients.get(user.id);
+  if (held) return held;
+
+  const client = await signedInClient(user);
+  heldClients.set(user.id, client);
+  return client;
+}
+
 /**
  * Mint a real session for the user and serialize it into the exact cookies the
  * app's SSR server client reads — by round-tripping through `@supabase/ssr`
