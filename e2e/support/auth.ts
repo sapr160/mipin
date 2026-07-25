@@ -80,9 +80,16 @@ export function serviceClient() {
 
 export type MintedUser = { id: string; email: string; password: string };
 
-/** Create a confirmed test user via the service role. */
-export async function createUser(): Promise<MintedUser> {
-  const email = `e2e+${crypto.randomUUID()}@mipin.test`;
+function randomEmail(): string {
+  return `e2e+${crypto.randomUUID()}@mipin.test`;
+}
+
+/**
+ * Create a confirmed test user via the service role. Pass an `email` to re-create
+ * an identity a test has already deleted — the same person signing up again,
+ * which is a brand-new account (a new id) reusing the address.
+ */
+export async function createUser(email = randomEmail()): Promise<MintedUser> {
   const password = crypto.randomUUID();
   const { data, error } = await serviceClient().auth.admin.createUser({
     email,
@@ -102,6 +109,20 @@ export async function createUser(): Promise<MintedUser> {
 export async function deleteUser(id: string): Promise<void> {
   const { error } = await serviceClient().auth.admin.deleteUser(id);
   if (error) throw error;
+}
+
+/**
+ * Delete a test user that the test itself may already have deleted — the cleanup
+ * partner of any spec that exercises account deletion. A user the API no longer
+ * knows about is the desired end state, not a failure; every other error still
+ * throws, so a genuinely stuck fixture user isn't swallowed.
+ */
+export async function deleteUserIfPresent(id: string): Promise<void> {
+  try {
+    await deleteUser(id);
+  } catch (error) {
+    if ((error as { status?: number }).status !== 404) throw error;
+  }
 }
 
 /**

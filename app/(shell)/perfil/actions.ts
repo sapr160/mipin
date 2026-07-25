@@ -6,7 +6,8 @@ import { createClient } from "@/lib/supabase/server";
 import { parseProfileEdit } from "@/lib/auth/profile-form";
 import { validatePhotoUpload } from "@/lib/auth/profile-photo";
 import { storeProfilePhoto } from "@/lib/auth/profile";
-import { PERFIL_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
+import { purgeAccount } from "@/lib/auth/account";
+import { LANDING_PATH, PERFIL_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
 
 /**
  * The Perfil tab's edit submit (issue #35): an Onboarded athlete updates their
@@ -84,4 +85,47 @@ export async function uploadProfilePhoto(formData: FormData): Promise<void> {
 
   revalidatePath(PERFIL_PATH);
   redirect(`${PERFIL_PATH}?photoSaved=1`);
+}
+
+/**
+ * Self-serve account deletion (issue #37), submitted from the confirmation step
+ * in Perfil. The whole action is: establish WHO is asking, then delete exactly
+ * them.
+ *
+ * The id comes from the verified session and nowhere else — no id is accepted
+ * from the form — so however this endpoint is called it can only ever delete its
+ * own caller; a request without a session deletes nothing and lands on sign-in.
+ * `purgeAccount` then does the destructive half with the service role (Storage
+ * purge + `auth.admin.deleteUser`, the cascade behind it), which is why that
+ * module is `server-only`.
+ *
+ * A failure re-renders Perfil with a generic notice rather than a 500, still on
+ * the confirmation step so the athlete can simply press it again — deletion is
+ * retryable by construction (see `purgeAccount`). On success the cookies are
+ * cleared (the session's user no longer exists, so this only tidies up the
+ * browser) and the now-account-less visitor lands on the Landing.
+ */
+export async function deleteAccount(): Promise<void> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect(SIGN_IN_PATH);
+
+  try {
+    await purgeAccount(user.id);
+  } catch {
+    redirect(`${PERFIL_PATH}?confirmDelete=1&deleteError=1`);
+  }
+
+  // Past this point the account is gone, so nothing may fail the request: the
+  // sign-out only tidies the browser's cookies (they name a user that no longer
+  // exists, and every gate re-checks the session against the server anyway), and
+  // an athlete who just deleted their account must not land on an error page.
+  try {
+    await supabase.auth.signOut();
+  } catch {
+    // Ignored deliberately — see above.
+  }
+  redirect(LANDING_PATH);
 }

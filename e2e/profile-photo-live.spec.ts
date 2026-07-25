@@ -9,6 +9,7 @@ import {
   skipWithoutLiveAuth,
   test,
 } from "./support/auth";
+import { PNG, pngUpload } from "./support/image";
 import { PHOTO_BUCKET, profilePhotoPath } from "@/lib/auth/profile-photo";
 
 /**
@@ -28,16 +29,6 @@ import { PHOTO_BUCKET, profilePhotoPath } from "@/lib/auth/profile-photo";
  *     service-minted signed URL the render path uses does fetch the bytes, which
  *     is exactly what a second athlete sees once the photo is approved.
  */
-
-// A 1×1 transparent PNG — the smallest valid image the bucket accepts.
-const PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
-  "base64",
-);
-
-function pngUpload(name = "photo.png") {
-  return { name, mimeType: "image/png", buffer: PNG };
-}
 
 test.describe("profile photo pending model", () => {
   skipWithoutLiveAuth();

@@ -79,7 +79,12 @@
     "photoRejected": "Esa foto no se pudo aprobar. Prueba con otra.",
     "photoSaved": "Foto subida. Se mostrará cuando se apruebe.",
     "photoError": "No pudimos subir esa foto. Usa JPG, PNG o WebP de hasta 5 MB.",
-    "save": "Guardar cambios"
+    "save": "Guardar cambios",
+    "deleteStart": "Eliminar mi cuenta",
+    "deleteWarning": "Se borra ahora mismo y no se puede deshacer: tu perfil, tu foto, tu número de WhatsApp y todo lo que hayas publicado. Si vuelves a entrar, empiezas de cero. Solo pueden conservarse los reportes de seguridad que explica la política de privacidad.",
+    "deleteConfirm": "Sí, eliminar mi cuenta",
+    "deleteCancel": "Cancelar",
+    "deleteError": "No pudimos eliminar tu cuenta. Inténtalo de nuevo."
   },
   "Welcome": {
     "title": "¡Listo! Comparte con tu equipo",

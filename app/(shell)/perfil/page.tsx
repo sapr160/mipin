@@ -1,7 +1,8 @@
 import { getLocale, getTranslations } from "next-intl/server";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signOut } from "@/app/actions/auth";
-import { updateProfile, uploadProfilePhoto } from "./actions";
+import { deleteAccount, updateProfile, uploadProfilePhoto } from "./actions";
 import { ProfileCard } from "@/components/profile/ProfileCard";
 import {
   fieldClass,
@@ -10,7 +11,7 @@ import {
 import { PhotoField } from "@/components/profile/PhotoField";
 import { createClient } from "@/lib/supabase/server";
 import { getOwnProfile, resolveProfilePhoto } from "@/lib/auth/profile";
-import { ONBOARDING_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
+import { ONBOARDING_PATH, PERFIL_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
 
 /**
  * The Perfil tab — profile management (issue #35). An Onboarded athlete sees
@@ -35,6 +36,8 @@ export default async function PerfilPage({
     error?: string;
     photoSaved?: string;
     photoError?: string;
+    confirmDelete?: string;
+    deleteError?: string;
   }>;
 }) {
   const supabase = await createClient();
@@ -58,6 +61,13 @@ export default async function PerfilPage({
   const invalid = Boolean(params.error);
   const photoSaved = Boolean(params.photoSaved);
   const photoInvalid = Boolean(params.photoError);
+  // The single confirmation step for account deletion: a plain link flips the
+  // section from the button to the warning + confirm, so the whole ceremony is
+  // one server render and works with no client JS, like the rest of this tab.
+  // Nothing is deleted by arriving here — only the GET that arms the confirm
+  // button, hence `confirmDelete` rather than `delete`.
+  const confirmingDelete = Boolean(params.confirmDelete);
+  const deleteFailed = Boolean(params.deleteError);
 
   // "Replacing hides it until re-approval" only bites when there is currently a
   // pending or approved photo to lose; a rejected/absent one is already hidden.
@@ -213,6 +223,58 @@ export default async function PerfilPage({
             </button>
           </form>
         </div>
+
+        {/* Account deletion (issue #37) — the privacy policy's promise, self-serve.
+            One confirmation stating the consequence; no type-to-confirm ceremony. */}
+        <section className="flex flex-col items-center gap-3 border-t border-zinc-200 pt-8 dark:border-zinc-800">
+          {deleteFailed && (
+            <p
+              data-testid="delete-account-error"
+              role="alert"
+              className="w-full rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-800 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-200"
+            >
+              {t("deleteError")}
+            </p>
+          )}
+
+          {confirmingDelete ? (
+            <>
+              <p
+                data-testid="delete-account-warning"
+                role="alert"
+                className="w-full rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-200"
+              >
+                {t("deleteWarning")}
+              </p>
+              <div className="flex items-center gap-4">
+                <form action={deleteAccount}>
+                  <button
+                    type="submit"
+                    data-testid="delete-account-confirm"
+                    className="rounded-lg bg-red-600 px-6 py-2.5 text-base font-medium text-white transition-colors hover:bg-red-700"
+                  >
+                    {t("deleteConfirm")}
+                  </button>
+                </form>
+                <Link
+                  href={PERFIL_PATH}
+                  data-testid="delete-account-cancel"
+                  className="text-sm font-medium underline underline-offset-4"
+                >
+                  {t("deleteCancel")}
+                </Link>
+              </div>
+            </>
+          ) : (
+            <Link
+              href={`${PERFIL_PATH}?confirmDelete=1`}
+              data-testid="delete-account-start"
+              className="rounded-lg border border-red-300 px-6 py-2.5 text-base font-medium text-red-700 transition-colors hover:bg-red-50 dark:border-red-500/40 dark:text-red-400 dark:hover:bg-red-500/10"
+            >
+              {t("deleteStart")}
+            </Link>
+          )}
+        </section>
       </div>
     </div>
   );
