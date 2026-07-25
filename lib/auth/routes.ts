@@ -22,5 +22,5 @@ export const APP_HOME_PATH = "/pines";
 /** The Perfil tab — profile management (issue #35) and the sign-out home. */
 export const PERFIL_PATH = "/perfil";
 
-/** The OAuth/magic-link redirect target — one code-exchange handler for both. */
+/** Where Google OAuth returns: the PKCE code-exchange handler (issue #54). */
 export const AUTH_CALLBACK_PATH = "/auth/callback";

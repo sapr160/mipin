@@ -4,10 +4,15 @@ import { createClient } from "@supabase/supabase-js";
 
 /**
  * The Playwright auth fixture (spec #29 / ADR 0003 / issue #31). It replaces
- * only the undrivable third-party leg — Google's consent screen and the email
- * inbox — with a real session minted through the `mipin-test` project's service
- * role; everything downstream (the callback's routing, the Shell gate, RLS)
- * runs against the real project.
+ * only the undrivable third-party leg — Google's consent screen, now the app's
+ * one sign-in method (issue #54) — with a real session minted through the
+ * `mipin-test` project's service role; everything downstream (the callback's
+ * routing, the Shell gate, RLS) runs against the real project.
+ *
+ * That minting goes through email + password (`signInWithPassword` below), so
+ * `mipin-test` must keep Supabase's Email provider enabled even though the app
+ * itself no longer offers an email sign-in. Disabling it there — the operator
+ * step ADR 0005 scopes to production only — would fail every authed spec.
  *
  * The `authedPage` fixture, per test: creates a confirmed user via the service
  * role, mints a real session, plants the exact `@supabase/ssr` cookies in the

@@ -3,12 +3,15 @@ import { expect, test } from "@playwright/test";
 /**
  * The sign-in page (issue #31): the dedicated `/entrar` destination of the
  * Landing CTA. Asserted at the browser seam, logged-out — no session needed, so
- * this runs in the standing suite. The magic-link check deliberately does not
- * depend on sending or receiving real email (AC): the form flips to its
- * confirmation state on submit regardless of the network result.
+ * this runs in the standing suite.
+ *
+ * Since issue #54 Google is the only way in: the absence of any email field is
+ * asserted as hard as the Google button's presence, so a magic-link path can't
+ * creep back unnoticed. That also removes the suite's only spec that touched a
+ * mail-sending code path — nothing here depends on email any more.
  */
 test.describe("the sign-in page", () => {
-  test("renders the non-affiliation line, the primary Google button and the email fallback (Spanish)", async ({
+  test("renders the non-affiliation line and Google as the only way in (Spanish)", async ({
     browser,
   }) => {
     const context = await browser.newContext({ locale: "es-DO" });
@@ -27,15 +30,12 @@ test.describe("the sign-in page", () => {
     await expect(google).toBeVisible();
     await expect(google).toContainText(/Google/);
 
-    const email = page.getByLabel("Correo electrónico");
-    await expect(email).toBeVisible();
-
-    // Google is the primary method: it sits above the email fallback.
-    const googleBox = await google.boundingBox();
-    const emailBox = await email.boundingBox();
-    expect(googleBox).not.toBeNull();
-    expect(emailBox).not.toBeNull();
-    expect(googleBox!.y).toBeLessThan(emailBox!.y);
+    // No email field and no form anywhere in the sign-in surface (the Header
+    // and Footer sit outside `main`). Asserted as the absence of the email
+    // path, not as a count of controls: a second OAuth provider is a decision
+    // ADR 0005 leaves open, and adding one must not fail this spec.
+    await expect(page.locator("main input")).toHaveCount(0);
+    await expect(page.locator("main form")).toHaveCount(0);
 
     await context.close();
   });
@@ -51,7 +51,8 @@ test.describe("the sign-in page", () => {
       page.getByRole("heading", { name: /Sign in to mipin/ }),
     ).toBeVisible();
     await expect(page.getByTestId("google-signin")).toContainText(/Google/);
-    await expect(page.getByLabel("Email")).toBeVisible();
+    await expect(page.locator("main input")).toHaveCount(0);
+    await expect(page.locator("main form")).toHaveCount(0);
 
     await context.close();
   });
@@ -66,26 +67,8 @@ test.describe("the sign-in page", () => {
     const notice = page.getByTestId("signin-error");
     await expect(notice).toBeVisible();
     await expect(notice).toContainText(/No pudimos completar/);
-    // The form still renders so the visitor can retry.
+    // The button still renders so the visitor can retry.
     await expect(page.getByTestId("google-signin")).toBeVisible();
-
-    await context.close();
-  });
-
-  test("the magic-link form shows a check-your-email state without real email", async ({
-    browser,
-  }) => {
-    const context = await browser.newContext({ locale: "es-DO" });
-    const page = await context.newPage();
-    await page.goto("/entrar");
-
-    await page.getByLabel("Correo electrónico").fill("nadie@example.com");
-    await page.getByTestId("magic-link-submit").click();
-
-    const confirmation = page.getByTestId("magic-link-sent");
-    await expect(confirmation).toBeVisible();
-    await expect(confirmation).toContainText(/Revisa tu correo/);
-    await expect(confirmation).toContainText("nadie@example.com");
 
     await context.close();
   });

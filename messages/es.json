@@ -14,12 +14,6 @@
     "title": "Entra a mipin",
     "lede": "Inicia sesión para intercambiar pines y conocer atletas de otras delegaciones.",
     "google": "Continuar con Google",
-    "or": "o",
-    "emailLabel": "Correo electrónico",
-    "emailPlaceholder": "tu@correo.com",
-    "magicLink": "Enviar enlace de acceso",
-    "checkEmailTitle": "Revisa tu correo",
-    "checkEmailBody": "Si {email} es una cuenta válida, te enviamos un enlace para entrar. Revisa tu bandeja de entrada.",
     "error": "No pudimos completar el inicio de sesión. Inténtalo de nuevo."
   },
   "Auth": {

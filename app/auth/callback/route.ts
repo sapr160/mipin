@@ -8,11 +8,11 @@ import {
 } from "@/lib/auth/routes";
 
 /**
- * The single post-auth handler for both sign-in methods (spec #29 / issue #31):
- * Google OAuth and the email magic link both land here with a PKCE `code`. It
- * exchanges the code for a cookie session, then owns the one post-auth routing
- * decision: an account with a profile goes into the app, everyone else to
- * onboarding.
+ * The post-auth handler (spec #29 / issue #31): Google OAuth lands here with a
+ * PKCE `code` — the only sign-in method since issue #54 retired the magic link,
+ * which shared this exchange. It exchanges the code for a cookie session, then
+ * owns the one post-auth routing decision: an account with a profile goes into
+ * the app, everyone else to onboarding.
  *
  * That routing honours the Age wall (issue #32) without a branch here: a walled
  * account has no profile, so it lands on onboarding — where the onboarding layout
