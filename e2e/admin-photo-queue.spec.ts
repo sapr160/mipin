@@ -189,16 +189,33 @@ test.describe("the profile-photo queue", () => {
 
       // The tab's count is the live number of photos waiting — the queue this
       // very page is showing. Asserted against the rendered list rather than a
-      // fixed number, because other specs' rows share the queue; both come from
-      // the same server render, so they must agree. The two are the same number
-      // only while the queue fits on one page, which the first assertion states
-      // rather than assumes.
+      // fixed number, because other specs' rows share the queue; the two are the
+      // same number only while it fits on one page, which the assertion inside
+      // states rather than assumes.
+      //
+      // Re-rendered until they agree, because they are NOT one read: the count is
+      // the Panel layout's and the list is the page's, and React renders those in
+      // parallel, so a photo that another spec uploads or clears in between leaves
+      // the pair momentarily off by one. The property is "at rest, the count is
+      // the queue's length" — polling is what asks it at rest.
       const countMatchesQueue = async () => {
-        const rendered = await queuedUserIds(page);
-        expect(rendered.length).toBeLessThan(QUEUE_PAGE_SIZE);
-        await expect(page.getByTestId("admin-tab-count-fotos")).toHaveText(
-          String(rendered.length),
-        );
+        await expect
+          .poll(
+            async () => {
+              await page.reload();
+              const rendered = (await queuedUserIds(page)).length;
+              expect(rendered).toBeLessThan(QUEUE_PAGE_SIZE);
+              const shown = await page
+                .getByTestId("admin-tab-count-fotos")
+                .innerText();
+              return Number(shown) - rendered;
+            },
+            {
+              message:
+                "the tab's count never settled on the queue it was showing",
+            },
+          )
+          .toBe(0);
       };
       await countMatchesQueue();
 

@@ -41,13 +41,18 @@ export default async function AdminLayout({
   // role (ADR 0006), so nothing here may run for a request that isn't an Admin's.
   // Assembled here rather than in `lib/admin/panel.ts` because that module is
   // imported by a Client Component, and these counts are service-role reads.
-  // Concurrently — they are two independent round trips to the same database, and
-  // the header renders no faster for having waited on them in turn.
-  const [fotos, reportes] = await Promise.all([
-    countPendingPhotos(),
-    countOpenReports(),
-  ]);
-  const counts: AdminPendingCounts = { fotos, reportes };
+  //
+  // In turn rather than concurrently, though they are independent. A tab's count
+  // and the queue below it are two separate reads — this layout's and the page's,
+  // which React renders in parallel — so they see the database at two different
+  // instants, and how far apart those instants fall is how far the number can be
+  // from the list under it. Racing these two counts against each other pushed the
+  // photo count measurably later than the page's list read; the header does not
+  // render soon enough to be worth that.
+  const counts: AdminPendingCounts = {
+    fotos: await countPendingPhotos(),
+    reportes: await countOpenReports(),
+  };
 
   return (
     <div
